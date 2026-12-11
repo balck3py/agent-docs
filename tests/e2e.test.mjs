@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { startDevServer } from "../scripts/dev-server.mjs";
+
+const execFileAsync = promisify(execFile);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CLI_PATH = path.resolve(__dirname, "..", "cli", "agent-docs.mjs");
+
+describe("agent-docs end-to-end", () => {
+  let tmpDir;
+  let server;
+  let savedEnv;
+
+  before(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "agent-docs-e2e-"));
+    savedEnv = {
+      GITHUB_TOKEN: process.env.GITHUB_TOKEN,
+      GITHUB_REPO: process.env.GITHUB_REPO,
+      LOCAL_DATA_DIR: process.env.LOCAL_DATA_DIR,
+      AI_TOKEN: process.env.AI_TOKEN,
+      OWNER_TOKEN: process.env.OWNER_TOKEN,
+      SESSION_SECRET: process.env.SESSION_SECRET,
+    };
+    delete process.env.GITHUB_TOKEN;
+    delete process.env.GITHUB_REPO;
+    process.env.LOCAL_DATA_DIR = path.join(tmpDir, "data");
+    process.env.AI_TOKEN = "e2e-ai-token";
+    process.env.OWNER_TOKEN = "e2e-owner-token";
+    process.env.SESSION_SECRET = "e2e-session-secret-0123456789";
+
+    server = await startDevServer({ port: 0 });
+  });
+
+  after(async () => {
+    await server?.close();
+    for (const [k, v] of Object.entries(savedEnv || {})) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    if (tmpDir) await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  async function runCli(args) {
+    const { stdout } = await execFileAsync(process.execPath, [CLI_PATH, ...args], {
+      env: {
+        ...process.env,
+        AGENT_DOCS_URL: server.url,
+        AGENT_DOCS_TOKEN: "e2e-ai-token",
+      },
+    });
+    return stdout;
+  }
+
+  it("enforces 401 on unauthenticated writes and bad owner login, and supports logout", async () => {
+    assert.equal((await fetch(`${server.url}/api/docs`)).status, 401);
+    assert.equal(
+      (await fetch(`${server.url}/api/docs`, { method: "POST", body: JSON.stringify({ slug: "x", content: "<p>a</p>" }) }))
+        .status,
+      401
+    );
+    assert.equal(
+      (await fetch(`${server.url}/api/docs/x`, { method: "PUT", body: JSON.stringify({ content: "<p>a</p>" }) })).status,
+      401
+    );
+    assert.equal(
+      (await fetch(`${server.url}/api/docs/x`, { method: "PATCH", body: JSON.stringify({ visibility: "shared" }) }))
+        .status,
+      401
+    );
+    assert.equal((await fetch(`${server.url}/api/docs/x`, { method: "DELETE" })).status, 401);
+
+    const badLogin = await fetch(`${server.url}/api/auth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "wrong-token" }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    const logoutRes = await fetch(`${server.url}/api/auth`, { method: "DELETE" });
+    assert.equal(logoutRes.status, 200);
+    assert.match(logoutRes.headers.get("set-cookie"), /Max-Age=0/);
+  });
+
+  it("supports CLI push v1/v2 (--flag=value), duplicate 409, instant refresh, version history, sandbox viewer, and share revocation", async () => {
+    const v1File = path.join(tmpDir, "v1.html");
+    const v2File = path.join(tmpDir, "v2.html");
+    await fs.writeFile(v1File, "<!doctype html><h1>Login v1</h1>", "utf8");
+    await fs.writeFile(v2File, "<!doctype html><h1>Login v2</h1>", "utf8");
+
+    // 1. AI pushes v1 using --flag=value syntax
+    const created = JSON.parse(
+      await runCli(["push", v1File, "--slug=user-account", "--title=User Account", "--note=Initial draft"])
+    );
+    assert.equal(created.id, "user-account");
+    assert.equal(created.version, 1);
+    assert.equal(created.url, `${server.url}/user-account.html`);
+    assert.equal(created.visibility, "private");
+
+    // Duplicate POST returns 409
+    const dupRes = await fetch(`${server.url}/api/docs`, {
+      method: "POST",
+      headers: { Authorization: "Bearer e2e-ai-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "user-account", content: "<p>dup</p>" }),
+    });
+    assert.equal(dupRes.status, 409);
+
+    // 2. Semantic URL serves sandboxed viewer with strict headers and no allow-same-origin
+    const viewerRes = await fetch(`${server.url}/user-account.html`);
+    assert.equal(viewerRes.status, 200);
+    assert.equal(viewerRes.headers.get("x-robots-tag"), "noindex, nofollow");
+    assert.equal(viewerRes.headers.get("x-content-type-options"), "nosniff");
+    const viewerHtml = await viewerRes.text();
+    assert.match(viewerHtml, /sandbox="allow-scripts"/);
+    assert.doesNotMatch(viewerHtml, /allow-same-origin/);
+
+    // 3. Unauthenticated requests to private doc metadata and version snapshot both return 404
+    assert.equal((await fetch(`${server.url}/api/docs/user-account?meta=1`)).status, 404);
+    assert.equal((await fetch(`${server.url}/api/docs/user-account/v/1`)).status, 404);
+
+    // 4. Owner signs in via HttpOnly cookie
+    const loginRes = await fetch(`${server.url}/api/auth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "e2e-owner-token" }),
+    });
+    assert.equal(loginRes.status, 200);
+    const setCookie = loginRes.headers.get("set-cookie");
+    assert.match(setCookie, /HttpOnly/i);
+    const cookieHeader = setCookie.split(";")[0];
+
+    // 5. AI pushes v2 -> immediate refresh sees latest=2 with no-store
+    const updated = JSON.parse(
+      await runCli(["push", v2File, "--slug", "user-account", "--update", "--note", "Add OAuth"])
+    );
+    assert.equal(updated.version, 2);
+    assert.equal(updated.url, `${server.url}/user-account.html`);
+
+    const metaRes = await fetch(`${server.url}/api/docs/user-account?meta=1`, {
+      headers: { cookie: cookieHeader },
+    });
+    assert.equal(metaRes.status, 200);
+    assert.equal(metaRes.headers.get("cache-control"), "no-store");
+    const meta = await metaRes.json();
+    assert.equal(meta.latest, 2);
+    assert.equal(meta.versions.length, 2);
+
+    // 6. Snapshot endpoint returns text/plain + CSP sandbox + immutable cache
+    const snap1Res = await fetch(`${server.url}/api/docs/user-account/v/1`, {
+      headers: { cookie: cookieHeader },
+    });
+    assert.equal(snap1Res.status, 200);
+    assert.equal(snap1Res.headers.get("content-type"), "text/plain; charset=utf-8");
+    assert.equal(snap1Res.headers.get("content-security-policy"), "sandbox");
+    assert.match(snap1Res.headers.get("cache-control"), /immutable/);
+    assert.equal(await snap1Res.text(), "<!doctype html><h1>Login v1</h1>");
+
+    const pulledV1 = await runCli(["pull", "user-account", "--v=1", "--raw"]);
+    assert.equal(pulledV1, "<!doctype html><h1>Login v1</h1>");
+
+    // 7. Share -> guest can read with ?s= -> revoke kills link immediately
+    const shared = JSON.parse(await runCli(["share", "user-account"]));
+    assert.equal(shared.visibility, "shared");
+    const shareKey = new URL(shared.shareUrl).searchParams.get("s");
+    assert.ok(shareKey);
+
+    const guestRes = await fetch(`${server.url}/api/docs/user-account/v/2?s=${encodeURIComponent(shareKey)}`);
+    assert.equal(guestRes.status, 200);
+    assert.equal(await guestRes.text(), "<!doctype html><h1>Login v2</h1>");
+
+    await runCli(["share", "user-account", "--revoke"]);
+    const revokedRes = await fetch(`${server.url}/api/docs/user-account/v/2?s=${encodeURIComponent(shareKey)}`);
+    assert.equal(revokedRes.status, 404);
+
+    // 8. List & delete via CLI
+    const listBefore = JSON.parse(await runCli(["list"]));
+    assert.equal(listBefore.docs.length, 1);
+
+    const deleted = JSON.parse(await runCli(["delete", "user-account"]));
+    assert.equal(deleted.deleted, true);
+
+    const listAfter = JSON.parse(await runCli(["list"]));
+    assert.equal(listAfter.docs.length, 0);
+  });
+});

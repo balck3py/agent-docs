@@ -1,0 +1,329 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { describe, it } from "node:test";
+import {
+  getAuthContext,
+  safeEqual,
+  SESSION_COOKIE_NAME,
+  signSessionToken,
+  verifySessionToken,
+} from "../lib/auth.mjs";
+import { createDocService, validateSlug } from "../lib/doc-service.mjs";
+import { createGitHubStore } from "../lib/github-store.mjs";
+import { getOrigin, getQuery, HttpError, MAX_CONTENT_BYTES, readJsonBody } from "../lib/http.mjs";
+
+function createMemoryStore({ failFirstIndexConflict = false, failNextMetaPut = false } = {}) {
+  const files = new Map();
+  const writes = [];
+  let indexConflictPending = failFirstIndexConflict;
+  let metaFailPending = failNextMetaPut;
+
+  const hash = (s) => crypto.createHash("sha256").update(s, "utf8").digest("hex");
+
+  return {
+    writes,
+    failNextMetaOnce() {
+      metaFailPending = true;
+    },
+    async getFile(p) {
+      const entry = files.get(p);
+      return entry ? { content: entry.content, sha: entry.sha } : null;
+    },
+    async getRawFile(p) {
+      const entry = files.get(p);
+      return entry ? entry.content : null;
+    },
+    async putFile(p, content, { sha } = {}) {
+      if (p === "docs/_index.json" && indexConflictPending) {
+        indexConflictPending = false;
+        throw new HttpError(409, "STORAGE_CONFLICT", "Simulated index conflict");
+      }
+      if (p.endsWith("/meta.json") && metaFailPending) {
+        metaFailPending = false;
+        throw new HttpError(502, "STORAGE_WRITE_FAILED", "Simulated transient meta failure");
+      }
+      const existing = files.get(p);
+      if (sha) {
+        if (!existing || existing.sha !== sha) {
+          throw new HttpError(409, "STORAGE_CONFLICT", "SHA mismatch");
+        }
+      } else if (existing) {
+        // Mirror GitHub Contents API rejecting create without sha when target already exists.
+        throw new HttpError(409, "STORAGE_CONFLICT", `File already exists: ${p}`);
+      }
+      const nextSha = hash(content);
+      files.set(p, { content, sha: nextSha });
+      writes.push(p);
+      return { sha: nextSha };
+    },
+    async deleteFile(p, { sha } = {}) {
+      const existing = files.get(p);
+      if (!existing) return false;
+      if (sha && existing.sha !== sha) {
+        throw new HttpError(409, "STORAGE_CONFLICT", "SHA mismatch");
+      }
+      files.delete(p);
+      return true;
+    },
+  };
+}
+
+describe("auth", () => {
+  const secret = "test-session-secret-0123456789abcdef";
+
+  it("validates tokens in constant time and rejects empty/mismatched values", () => {
+    assert.equal(safeEqual("abc", "abc"), true);
+    assert.equal(safeEqual("abc", "abd"), false);
+    assert.equal(safeEqual("abc", "abcd"), false);
+    assert.equal(safeEqual("", ""), false);
+  });
+
+  it("signs, verifies, and rejects tampered or expired session tokens", () => {
+    const t0 = 1_700_000_000_000;
+    const token = signSessionToken(secret, { ttlSeconds: 60, nowMs: t0 });
+    assert.equal(verifySessionToken(token, secret, { nowMs: t0 + 30_000 }), true);
+    assert.equal(verifySessionToken(token, secret, { nowMs: t0 + 61_000 }), false);
+    assert.equal(verifySessionToken(`${token}x`, secret, { nowMs: t0 + 1_000 }), false);
+    assert.equal(verifySessionToken(token, "wrong-secret", { nowMs: t0 + 1_000 }), false);
+  });
+
+  it("distinguishes AI Bearer token and owner cookie auth contexts", () => {
+    const env = { AI_TOKEN: "ai-key", SESSION_SECRET: secret };
+    const session = signSessionToken(secret);
+
+    assert.deepEqual(
+      getAuthContext({ headers: { authorization: "Bearer ai-key" } }, env),
+      { isAi: true, isOwner: false, isPrivileged: true }
+    );
+    assert.deepEqual(
+      getAuthContext({ headers: { cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(session)}` } }, env),
+      { isAi: false, isOwner: true, isPrivileged: true }
+    );
+    assert.deepEqual(
+      getAuthContext({ headers: {} }, env),
+      { isAi: false, isOwner: false, isPrivileged: false }
+    );
+  });
+});
+
+describe("http helpers", () => {
+  it("handles Vercel throwing req.body getter, rejects non-object JSON, and enforces size limit", async () => {
+    const throwingReq = {};
+    Object.defineProperty(throwingReq, "body", {
+      get() {
+        throw new SyntaxError("Invalid JSON");
+      },
+    });
+    await assert.rejects(() => readJsonBody(throwingReq), { status: 400, code: "INVALID_JSON" });
+    await assert.rejects(() => readJsonBody({ body: ["not-an-object"] }), { status: 400, code: "INVALID_JSON" });
+    await assert.rejects(() => readJsonBody({ body: "123" }), { status: 400, code: "INVALID_JSON" });
+    await assert.rejects(() => readJsonBody({ body: { a: "x".repeat(200) } }, 100), {
+      status: 413,
+      code: "PAYLOAD_TOO_LARGE",
+    });
+    assert.deepEqual(await readJsonBody({ body: { ok: true } }), { ok: true });
+  });
+
+  it("normalizes repeated query params and forwarded origin headers", () => {
+    assert.deepEqual(getQuery({ query: { meta: ["1", "0"], id: "user-account" } }), {
+      meta: "1",
+      id: "user-account",
+    });
+    assert.equal(
+      getOrigin({
+        headers: {
+          "x-forwarded-proto": "https, http",
+          "x-forwarded-host": "docs.acme.com, internal.proxy",
+        },
+      }),
+      "https://docs.acme.com"
+    );
+    assert.equal(
+      getOrigin({ headers: { "x-forwarded-proto": "javascript", host: "localhost:3000" } }),
+      "http://localhost:3000"
+    );
+  });
+});
+
+describe("doc-service", () => {
+  it("enforces semantic kebab-case slugs (1-10 words, reserved names, Chinese fallback)", async () => {
+    assert.equal(validateSlug("user-account"), "user-account");
+    assert.equal(validateSlug("a-b-c-d-e-f-g-h-i-j"), "a-b-c-d-e-f-g-h-i-j");
+    assert.throws(() => validateSlug("a-b-c-d-e-f-g-h-i-j-k"), { status: 400 });
+    assert.throws(() => validateSlug("index"), { status: 400 });
+    assert.throws(() => validateSlug("_viewer"), { status: 400 });
+    assert.throws(() => validateSlug("../secret"), { status: 400 });
+
+    const service = createDocService(createMemoryStore());
+    await assert.rejects(
+      () => service.createDoc({ title: "用户登录方案", content: "<h1>Hi</h1>" }),
+      { status: 400, code: "SLUG_REQUIRED" }
+    );
+
+    const derived = await service.createDoc({
+      title: "User Login Flow & OAuth Design!",
+      content: "<h1>Derived</h1>",
+    });
+    assert.equal(derived.id, "user-login-flow-oauth-design");
+    assert.equal(derived.url, "/user-login-flow-oauth-design.html");
+  });
+
+  it("writes immutable snapshots before meta.json, recovers from partial failure, and retries index 409", async () => {
+    const store = createMemoryStore({ failFirstIndexConflict: true });
+    const service = createDocService(store, { now: () => "2026-12-11T12:00:00.000Z" });
+
+    const v1 = await service.createDoc({
+      slug: "user-account",
+      title: "User Account",
+      content: "<h1>v1</h1>",
+      note: "   ",
+    });
+    assert.equal(v1.version, 1);
+    assert.equal(v1.versions[0].note, "Initial version");
+    assert.deepEqual(store.writes.slice(0, 2), [
+      "docs/user-account/v1.html",
+      "docs/user-account/meta.json",
+    ]);
+
+    await assert.rejects(
+      () => service.createDoc({ slug: "user-account", content: "<h1>dup</h1>" }),
+      { status: 409, code: "DOC_EXISTS" }
+    );
+
+    // Simulate partial failure: v2.html written, then meta.json fails -> retry must recover cleanly
+    store.failNextMetaOnce();
+    await assert.rejects(
+      () => service.addVersion("user-account", { content: "<h1>v2-failed</h1>" }),
+      { status: 502 }
+    );
+
+    const v2 = await service.addVersion("user-account", {
+      content: "<h1>v2-recovered</h1>",
+      note: "Add SSO flow",
+    });
+    assert.equal(v2.version, 2);
+    assert.equal(v2.latest, 2);
+    const snap2 = await service.getVersionContent("user-account", 2, { isPrivileged: true });
+    assert.equal(snap2.content, "<h1>v2-recovered</h1>");
+  });
+
+  it("enforces privacy, shareKey rotation/revocation, blank title fallback, 2 MB limit, and clean delete", async () => {
+    const service = createDocService(createMemoryStore());
+    await service.createDoc({ slug: "internal-plan", title: "Plan", content: "<p>Secret</p>" });
+
+    // Unauthorized access returns 404 (same as non-existent doc)
+    await assert.rejects(() => service.getDoc("internal-plan", { isPrivileged: false }), { status: 404 });
+    await assert.rejects(() => service.getDoc("does-not-exist", { isPrivileged: false }), { status: 404 });
+
+    // Contradictory PATCH is rejected; blank title keeps existing title
+    await assert.rejects(
+      () => service.updateDocSettings("internal-plan", { visibility: "private", rotateShareKey: true }),
+      { status: 400, code: "INVALID_REQUEST" }
+    );
+    const untouchedTitle = await service.updateDocSettings("internal-plan", { title: "   " });
+    assert.equal(untouchedTitle.title, "Plan");
+
+    // Share -> valid key works and strips shareKey from public meta
+    const shared = await service.updateDocSettings("internal-plan", { visibility: "shared" }, { origin: "https://docs.example.com" });
+    assert.ok(shared.shareKey);
+    assert.equal(shared.shareUrl, `https://docs.example.com/internal-plan.html?s=${shared.shareKey}`);
+
+    await assert.rejects(
+      () => service.getDoc("internal-plan", { isPrivileged: false, shareKey: "wrong" }),
+      { status: 404 }
+    );
+    const guestMeta = await service.getDoc("internal-plan", { isPrivileged: false, shareKey: shared.shareKey });
+    assert.equal(guestMeta.isOwner, false);
+    assert.equal("shareKey" in guestMeta, false);
+
+    // Rotate invalidates old share key
+    const rotated = await service.updateDocSettings("internal-plan", { rotateShareKey: true });
+    assert.notEqual(rotated.shareKey, shared.shareKey);
+    await assert.rejects(
+      () => service.getDoc("internal-plan", { isPrivileged: false, shareKey: shared.shareKey }),
+      { status: 404 }
+    );
+
+    // Revoke invalidates rotated key
+    await service.updateDocSettings("internal-plan", { visibility: "private" });
+    await assert.rejects(
+      () => service.getDoc("internal-plan", { isPrivileged: false, shareKey: rotated.shareKey }),
+      { status: 404 }
+    );
+
+    // Enforce 2 MB payload limit
+    await assert.rejects(
+      () => service.addVersion("internal-plan", { content: "x".repeat(MAX_CONTENT_BYTES + 1) }),
+      { status: 413, code: "PAYLOAD_TOO_LARGE" }
+    );
+
+    // Delete removes from index and allows clean re-creation
+    await service.deleteDoc("internal-plan");
+    assert.deepEqual(await service.listDocs(), []);
+    const recreated = await service.createDoc({ slug: "internal-plan", content: "<p>Fresh</p>" });
+    assert.equal(recreated.version, 1);
+  });
+});
+
+describe("github-store", () => {
+  it("handles >1MB raw fallback, >1MB delete race, 422-as-409 conflict, deleteFile, and redacts 502 details", async () => {
+    let rawFetched = false;
+
+    const fakeFetch = async (url, opts) => {
+      const accept = opts?.headers?.Accept || "";
+      if (opts.method === "GET" && url.includes("large.html")) {
+        if (accept.includes("raw")) {
+          rawFetched = true;
+          return new Response("<html>large-body</html>", { status: 200 });
+        }
+        return new Response(JSON.stringify({ sha: "sha-large", content: "", encoding: "none", size: 1500000 }), {
+          status: 200,
+        });
+      }
+      if (opts.method === "GET" && url.includes("raced.html")) {
+        if (accept.includes("raw")) return new Response("gone", { status: 404 });
+        return new Response(JSON.stringify({ sha: "sha-raced", content: "", encoding: "none", size: 1500000 }), {
+          status: 200,
+        });
+      }
+      if (opts.method === "PUT" && url.includes("exists.html")) {
+        return new Response('{"message":"Invalid request. \\"sha\\" wasn\'t supplied."}', { status: 422 });
+      }
+      if (opts.method === "DELETE" && url.includes("old.html")) {
+        return new Response("{}", { status: 200 });
+      }
+      if (opts.method === "GET" && url.includes("broken.html")) {
+        return new Response("SENSITIVE_UPSTREAM_BODY_DO_NOT_LEAK", { status: 500 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const store = createGitHubStore({ token: "tok", repo: "acme/agent-docs", branch: "data", fetchImpl: fakeFetch });
+
+    const large = await store.getFile("docs/demo/large.html");
+    assert.equal(rawFetched, true);
+    assert.equal(large.content, "<html>large-body</html>");
+
+    // Deleted between metadata GET and raw GET -> returns null cleanly
+    assert.equal(await store.getFile("docs/demo/raced.html"), null);
+
+    // GitHub 422 without sha maps to 409 STORAGE_CONFLICT
+    await assert.rejects(() => store.putFile("docs/demo/exists.html", "<p>x</p>"), {
+      status: 409,
+      code: "STORAGE_CONFLICT",
+    });
+
+    // deleteFile returns true on success
+    assert.equal(await store.deleteFile("docs/demo/old.html", { sha: "sha-old" }), true);
+
+    // Upstream 500 returns 502 with generic message (no raw upstream body leak)
+    await assert.rejects(
+      () => store.getFile("docs/demo/broken.html"),
+      (err) => {
+        assert.equal(err.status, 502);
+        assert.doesNotMatch(err.message, /SENSITIVE_UPSTREAM_BODY/);
+        return true;
+      }
+    );
+  });
+});

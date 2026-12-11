@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Agent Docs</title>
+    <link rel="stylesheet" href="/_app.css" />
+  </head>
+  <body data-page="dashboard">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Agent Docs</span>
+      </div>
+      <div class="topbar-actions" id="dashboard-controls" hidden>
+        <input id="search-input" class="input search-input" type="search" placeholder="Filter by title or slug..." aria-label="Filter documents" />
+        <button id="logout-btn" class="btn btn-ghost" type="button">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <section id="login-card" class="card login-card" hidden>
+        <h1>Owner Access</h1>
+        <p class="muted">Enter your owner token to manage private and shared documents.</p>
+        <form id="login-form" class="stack">
+          <input id="owner-token" class="input" type="password" autocomplete="current-password" placeholder="Owner token" required />
+          <button class="btn btn-primary" type="submit">Unlock</button>
+          <p id="login-error" class="error-text" hidden></p>
+        </form>
+      </section>
+
+      <section id="docs-section" hidden>
+        <div class="section-head">
+          <h2>Documents</h2>
+          <span id="doc-count" class="muted"></span>
+        </div>
+        <div id="docs-list" class="doc-list"></div>
+        <p id="empty-state" class="card muted empty-state" hidden>
+          No documents yet. Push your first HTML document via the AI API or <code>cli/agent-docs.mjs</code>.
+        </p>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="/_app.js"></script>
+  </body>
+</html>

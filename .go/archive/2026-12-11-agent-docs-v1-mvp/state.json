@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "topic": "agent-docs-v1-mvp",
+  "size": "L",
+  "phase": "archived",
+  "reviewStatus": "passed",
+  "project": "agent-docs",
+  "supersedes": null,
+  "tasks": {
+    "done": 7,
+    "total": 7
+  },
+  "lastAgent": null,
+  "createdAt": "2026-12-11T11:05:48.959Z",
+  "updatedAt": "2026-12-11T17:40:54.593Z",
+  "archivedAt": "2026-12-11T17:40:54.593Z",
+  "archivePath": ".go/archive/2026-12-11-agent-docs-v1-mvp/SUMMARY.md"
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Agent Docs Viewer</title>
+    <link rel="stylesheet" href="/_app.css" />
+  </head>
+  <body data-page="viewer" class="viewer-body">
+    <nav id="version-pill" class="version-pill" aria-label="Document versions" hidden>
+      <button id="pill-toggle" class="pill-trigger" type="button" aria-expanded="false">
+        <span id="pill-slug" class="pill-slug"></span>
+        <span id="pill-ver" class="pill-ver"></span>
+        <span class="pill-caret" aria-hidden="true">▾</span>
+      </button>
+      <div id="pill-menu" class="pill-menu" hidden>
+        <div class="pill-menu-head">
+          <strong id="menu-title"></strong>
+          <span id="menu-visibility" class="badge"></span>
+        </div>
+        <div id="version-list" class="version-list" role="menu"></div>
+        <div id="owner-bar" class="owner-bar" hidden>
+          <button id="viewer-share-toggle" class="btn btn-sm" type="button"></button>
+          <button id="viewer-copy-share" class="btn btn-sm" type="button" hidden>Copy Share Link</button>
+          <button id="viewer-rotate-share" class="btn btn-sm btn-ghost" type="button" hidden>Rotate Link</button>
+          <a class="btn btn-sm btn-ghost" href="/">Dashboard</a>
+        </div>
+      </div>
+    </nav>
+
+    <div id="viewer-state" class="viewer-state" hidden>
+      <div class="card login-card">
+        <h1 id="state-heading">Document Unavailable</h1>
+        <p id="state-message" class="muted"></p>
+        <form id="viewer-login-form" class="stack" hidden>
+          <input id="viewer-owner-token" class="input" type="password" autocomplete="current-password" placeholder="Owner token" required />
+          <button class="btn btn-primary" type="submit">Unlock &amp; View</button>
+          <p id="viewer-login-error" class="error-text" hidden></p>
+        </form>
+      </div>
+    </div>
+
+    <iframe id="doc-frame" class="doc-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Document content"></iframe>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="/_app.js"></script>
+  </body>
+</html>
