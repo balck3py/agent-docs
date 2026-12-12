@@ -8,27 +8,98 @@
     <link rel="stylesheet" href="/_app.css" />
   </head>
   <body data-page="viewer" class="viewer-body">
-    <nav id="version-pill" class="version-pill" aria-label="Document versions" hidden>
-      <button id="pill-toggle" class="pill-trigger" type="button" aria-expanded="false">
-        <span id="pill-slug" class="pill-slug"></span>
-        <span id="pill-ver" class="pill-ver"></span>
-        <span class="pill-caret" aria-hidden="true">▾</span>
-      </button>
-      <div id="pill-menu" class="pill-menu" hidden>
-        <div class="pill-menu-head">
-          <strong id="menu-title"></strong>
-          <span id="menu-visibility" class="badge"></span>
-        </div>
-        <div id="version-list" class="version-list" role="menu"></div>
-        <div id="owner-bar" class="owner-bar" hidden>
-          <button id="viewer-share-toggle" class="btn btn-sm" type="button"></button>
-          <button id="viewer-copy-share" class="btn btn-sm" type="button" hidden>Copy Share Link</button>
-          <button id="viewer-rotate-share" class="btn btn-sm btn-ghost" type="button" hidden>Rotate Link</button>
-          <a class="btn btn-sm btn-ghost" href="/">Dashboard</a>
+    <header id="workbench" hidden>
+      <div class="identity">
+        <a id="dashboard" href="/" title="Dashboard" aria-label="Agent Docs dashboard">
+          <svg width="28" height="28" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+            <path d="M1 10 16 2l15 8-15 8Z"/><path d="m1 16 3-1.7 12 6.4 12-6.4 3 1.7-15 8Z" opacity=".75"/>
+            <path d="m1 22 3-1.7 12 6.4 12-6.4 3 1.7-15 8Z" opacity=".5"/>
+          </svg>
+        </a>
+        <button id="history" aria-expanded="false" aria-controls="history-panel">
+          <strong id="doc-title"></strong><span id="revision"></span> ▾
+        </button>
+        <div id="history-panel" hidden>
+          <div class="panel-heading"><strong>Version history</strong><span id="visibility" class="badge"></span></div>
+          <div id="version-list" class="version-list"></div>
+          <button id="duplicate" class="btn" hidden>Create private copy</button>
+          <button id="restore" class="btn" hidden></button>
         </div>
       </div>
-    </nav>
-
+      <div class="modes" role="group" aria-label="View">
+        <button data-mode="preview" aria-pressed="true">Preview</button>
+        <button data-mode="source" aria-pressed="false">Source</button>
+        <button data-mode="compare" aria-pressed="false" hidden>Compare</button>
+      </div>
+      <div class="actions">
+        <div id="devices" role="group" aria-label="Preview width">
+          <button data-width="full" title="Full width" aria-label="Full width" aria-pressed="true">
+            <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3m-4 0h8"/></svg>
+          </button>
+          <button data-width="768" title="Tablet · 768 px" aria-label="Tablet" aria-pressed="false">
+            <svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 19h2"/></svg>
+          </button>
+          <button data-width="390" title="Phone · 390 px" aria-label="Phone" aria-pressed="false">
+            <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 19h2"/></svg>
+          </button>
+        </div>
+        <button id="copy-source" class="btn" hidden>Copy HTML</button>
+        <button id="download" title="Download HTML" aria-label="Download HTML">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></svg>
+        </button>
+        <button id="share" class="btn btn-primary" hidden>Share</button>
+        <button id="focus" title="Hide toolbar" aria-label="Hide toolbar">
+          <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+        </button>
+      </div>
+    </header>
+    <button id="unfocus" class="btn" hidden>Show toolbar</button>
+    <main id="stage" hidden>
+      <iframe id="doc-frame" class="doc-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Document content"></iframe>
+      <section id="code-view" hidden>
+        <div class="code-head">
+          <label id="compare-controls" hidden>Compare <select id="baseline" aria-label="Compare from"></select> → </label>
+          <span id="source-label"></span>
+          <span id="change-summary" aria-live="polite"></span>
+        </div>
+        <pre id="source" tabindex="0"></pre>
+      </section>
+    </main>
+    <dialog id="remix" aria-labelledby="remix-title">
+      <form method="dialog"><button class="btn btn-ghost" aria-label="Close">✕</button></form>
+      <h2 id="remix-title">Create private copy</h2>
+      <p class="muted" id="remix-note"></p>
+      <form id="remix-form">
+        <label for="new-title">Title</label>
+        <input class="input" id="new-title" maxlength="160" required>
+        <label for="new-slug">New document slug</label>
+        <input class="input" id="new-slug" pattern="[a-z0-9]+(\-[a-z0-9]+){0,9}" maxlength="80" placeholder="my-new-draft" required>
+        <p class="muted">Use 1–10 lowercase words separated by hyphens.</p>
+        <button id="create-copy" class="btn btn-primary">Create and open</button>
+        <p id="copy-error" role="alert" class="error-text"></p>
+      </form>
+    </dialog>
+    <dialog id="sharing" aria-labelledby="sharing-title">
+      <form method="dialog"><button class="btn btn-ghost" aria-label="Close">✕</button></form>
+      <h2 id="sharing-title">Share document</h2>
+      <p class="muted" id="access-info"></p>
+      <div id="current-link" hidden>
+        <input id="share-url" class="input" readonly aria-label="Current share link">
+        <div class="link-actions">
+          <button id="copy-link" class="btn">Copy link</button>
+          <button id="rotate" class="btn btn-ghost">Rotate</button>
+          <button id="revoke" class="btn btn-ghost btn-danger">Revoke</button>
+        </div>
+      </div>
+      <label for="scope">Link access</label>
+      <select id="scope" class="input">
+        <option value="single"></option>
+        <option value="all">All versions, including future updates</option>
+      </select>
+      <p id="scope-info" class="muted"></p>
+      <button id="apply-share" class="btn btn-primary"></button>
+      <p id="feedback" role="status"></p>
+    </dialog>
     <div id="viewer-state" class="viewer-state" hidden>
       <div class="card login-card">
         <h1 id="state-heading">Document Unavailable</h1>
@@ -40,8 +111,6 @@
         </form>
       </div>
     </div>
-
-    <iframe id="doc-frame" class="doc-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Document content"></iframe>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     <script type="module" src="/_app.js"></script>

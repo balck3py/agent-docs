@@ -19,7 +19,7 @@ export default async function handler(req, res) {
 
     // Serve as text/plain + CSP sandbox so direct navigation never executes HTML on the app origin.
     return sendText(res, 200, snapshot.content, "text/plain; charset=utf-8", {
-      "Cache-Control": "private, max-age=31536000, immutable",
+      "Cache-Control": query.s ? "private, no-store" : "private, max-age=31536000, immutable",
       "Content-Security-Policy": "sandbox",
     });
   } catch (err) {

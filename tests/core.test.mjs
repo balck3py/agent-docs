@@ -243,6 +243,39 @@ describe("doc-service", () => {
     assert.equal(snap2.content, "<h1>v2-recovered</h1>");
   });
 
+  it("never overwrites the winning snapshot when agents publish from the same base", async () => {
+    const service = createDocService(createMemoryStore());
+    await service.createDoc({ slug: "parallel", content: "v1" });
+    const results = await Promise.allSettled(["first", "second"].map(content =>
+      service.addVersion("parallel", { content, note: content, baseVersion: 1 })));
+    assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+    assert.equal(results.find(r => r.status === "rejected").reason.status, 409);
+    const latest = await service.getDoc("parallel", { isPrivileged: true, includeContent: true });
+    assert.equal(latest.content, latest.versions.at(-1).note);
+    await assert.rejects(service.addVersion("parallel", { content: "stale", baseVersion: 1 }),
+      { status: 409, code: "STALE_VERSION" });
+  });
+
+  it("preserves pins through rotation and never enlarges an existing link", async () => {
+    const service = createDocService(createMemoryStore());
+    const created = await service.createDoc({ slug: "brief", content: "first", title: "Original", visibility: "shared", shareVersion: 1 });
+    await service.addVersion("brief", { content: "second", title: "Future title" });
+    const pin = await service.updateDocSettings("brief", { rotateShareKey: true });
+    assert.equal(pin.shareVersion, 1);
+    await assert.rejects(service.getDoc("brief", { shareKey: created.shareKey }), { status: 404 });
+    const visible = await service.getDoc("brief", { shareKey: pin.shareKey, includeContent: true });
+    assert.equal(visible.content, "first");
+    assert.equal(visible.title, "Original");
+    assert.equal(visible.latest, 1);
+    assert.equal(visible.versions.length, 1);
+    await assert.rejects(service.updateDocSettings("brief", { shareVersion: 3 }), { status: 404 });
+    await assert.rejects(service.addVersion("brief", { restoreVersion: 1, content: "mixed" }), { status: 400 });
+    const all = await service.updateDocSettings("brief", { shareVersion: null });
+    assert.notEqual(all.shareKey, pin.shareKey);
+    await assert.rejects(service.getDoc("brief", { shareKey: pin.shareKey }), { status: 404 });
+    assert.equal((await service.getDoc("brief", { shareKey: all.shareKey })).versions.length, 2);
+  });
+
   it("enforces privacy, shareKey rotation/revocation, blank title fallback, 2 MB limit, and clean delete", async () => {
     const service = createDocService(createMemoryStore());
     await service.createDoc({ slug: "internal-plan", title: "Plan", content: "<p>Secret</p>" });
@@ -286,6 +319,9 @@ describe("doc-service", () => {
       () => service.getDoc("internal-plan", { isPrivileged: false, shareKey: rotated.shareKey }),
       { status: 404 }
     );
+
+    await assert.rejects(service.updateDocSettings("internal-plan", { rotateShareKey: true }),
+      { status: 409, code: "NOT_SHARED" });
 
     // Enforce 2 MB payload limit
     await assert.rejects(

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
+import { apiRequest } from "./client.mjs";
 
 const HELP = `agent-docs CLI (zero dependencies)
 
@@ -8,15 +9,17 @@ Environment:
   AGENT_DOCS_TOKEN  AI Bearer token (AI_TOKEN)
 
 Commands:
-  push <file|-> --slug <slug> [--title <text>] [--note <text>] [--shared] [--update]
+  push <file|-> --slug <slug> [--title <text>] [--note <text>] [--shared] [--update] [--base <num>]
       Create a new document (v1) or append a new version (--update).
       Use '-' as file path to read HTML from stdin.
   pull <slug> [--v <num>] [--raw]
       Fetch document metadata and HTML content (latest or specific version).
   list
       List all documents.
-  share <slug> [--revoke | --rotate]
-      Enable sharing, revoke share links (--revoke), or rotate share key (--rotate).
+  restore <slug> --v <num> [--base <num>]
+      Append a copy of an earlier snapshot as a new version.
+  share <slug> [--v <num> | --all | --revoke | --rotate]
+      Pin one version (--v), share full history (--all), revoke or rotate the link.
   delete <slug>
       Delete a document from active index (private Git history stays intact).
 
@@ -29,7 +32,7 @@ Common flags:
 function parseArgs(argv) {
   const positional = [];
   const flags = {};
-  const boolFlags = new Set(["shared", "update", "raw", "revoke", "rotate", "help", "h"]);
+  const boolFlags = new Set(["shared", "update", "raw", "revoke", "rotate", "all", "help", "h"]);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "-h" || arg === "--help") {
@@ -64,32 +67,6 @@ async function readStdin() {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function apiRequest(baseUrl, token, path, { method = "GET", body } = {}) {
-  const url = `${baseUrl.replace(/\/+$/, "")}${path}`;
-  const res = await fetch(url, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    data = { raw: text };
-  }
-  if (!res.ok) {
-    const msg = data?.error?.message || text || `HTTP ${res.status}`;
-    const err = new Error(`HTTP ${res.status}: ${msg}`);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
-}
-
 async function main() {
   const { positional, flags } = parseArgs(process.argv.slice(2));
   const cmd = positional[0];
@@ -105,7 +82,7 @@ async function main() {
 
   if (cmd === "push") {
     const file = positional[1];
-    if (!file) throw new Error("Usage: push <file|-> --slug <slug> [--title ...] [--note ...] [--shared] [--update]");
+    if (!file) throw new Error("Usage: push <file|-> --slug <slug> [--title ...] [--note ...] [--shared] [--update] [--base <num>]");
     const content = file === "-" ? await readStdin() : await fs.readFile(file, "utf8");
     const slug = flags.slug;
 
@@ -115,6 +92,7 @@ async function main() {
         method: "PUT",
         body: {
           content,
+          ...(flags.base !== undefined ? { baseVersion: flags.base } : {}),
           ...(flags.title !== undefined ? { title: flags.title } : {}),
           ...(flags.note !== undefined ? { note: flags.note } : {}),
         },
@@ -156,19 +134,32 @@ async function main() {
     return;
   }
 
+  if (cmd === "restore") {
+    const slug = positional[1];
+    if (!slug || !flags.v) throw new Error("Usage: restore <slug> --v <num> [--base <num>]");
+    const { id, version, url } = await apiRequest(baseUrl, token, `/api/docs/${encodeURIComponent(slug)}`, {
+      method: "PUT",
+      body: { restoreVersion: flags.v, baseVersion: flags.base },
+    });
+    process.stdout.write(JSON.stringify({ id, version, url }, null, 2) + "\n");
+    return;
+  }
+
   if (cmd === "share") {
     const slug = positional[1];
-    if (!slug) throw new Error("Usage: share <slug> [--revoke | --rotate]");
+    if (!slug || [flags.all, flags.v !== undefined, flags.revoke, flags.rotate].filter(Boolean).length > 1) {
+      throw new Error("Usage: share <slug> [--v <num> | --all | --revoke | --rotate]");
+    }
     const payload = flags.revoke
       ? { visibility: "private" }
       : flags.rotate
         ? { rotateShareKey: true }
-        : { visibility: "shared" };
+        : { visibility: "shared", shareVersion: flags.all ? null : flags.v };
     const data = await apiRequest(baseUrl, token, `/api/docs/${encodeURIComponent(slug)}`, {
       method: "PATCH",
       body: payload,
     });
-    process.stdout.write(`${JSON.stringify({ id: data.id, visibility: data.visibility, url: data.url, shareUrl: data.shareUrl }, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ id: data.id, visibility: data.visibility, shareVersion: data.shareVersion, url: data.url, shareUrl: data.shareUrl }, null, 2)}\n`);
     return;
   }
 

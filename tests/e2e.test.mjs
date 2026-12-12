@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { createInterface } from "node:readline";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { apiRequest } from "../cli/client.mjs";
 import { startDevServer } from "../scripts/dev-server.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -188,5 +190,99 @@ describe("agent-docs end-to-end", () => {
 
     const listAfter = JSON.parse(await runCli(["list"]));
     assert.equal(listAfter.docs.length, 0);
+  });
+
+  it("pins guest JSON and raw reads, restores as a new revision, and revokes via CLI", async () => {
+    const path = server.url + "/api/docs/review";
+    const headers = { Authorization: "Bearer e2e-ai-token", "Content-Type": "application/json" };
+    const write = (url, method, payload) => fetch(url, { method, headers, body: JSON.stringify(payload) });
+    assert.ok((await write(server.url + "/api/docs", "POST", { slug: "review", content: "draft" })).ok);
+    assert.ok((await write(path, "PUT", { content: "final", baseVersion: 1 })).ok);
+    const full = JSON.parse(await runCli(["share", "review"]));
+    const pin = JSON.parse(await runCli(["share", "review", "--v", "2"]));
+    assert.equal(pin.shareVersion, 2);
+    assert.equal((await fetch(path + new URL(full.shareUrl).search)).status, 404);
+    const key = new URL(pin.shareUrl).searchParams.get("s");
+    const guest = (suffix = "") => fetch(path + suffix.replace("?", "?s=" + key + "&"));
+    const restore = JSON.parse(await runCli(["restore", "review", "--v", "1", "--base", "2"]));
+    assert.equal(restore.version, 3);
+    const doc = await (await fetch(path, { headers })).json();
+    assert.equal(doc.content, "draft");
+    assert.equal(doc.versions[2].restoredFrom, 1);
+    assert.equal(doc.versions[2].note, "Restored from v1");
+    assert.equal((await write(path, "PUT", { restoreVersion: 2, baseVersion: 2 })).status, 409);
+    const visible = await (await guest("?")).json();
+    assert.equal(visible.content, "final");
+    assert.deepEqual(visible.versions.map(item => item.v), [2]);
+    const snapshot = await guest("/v/2?");
+    assert.equal(await snapshot.text(), "final");
+    assert.match(snapshot.headers.get("cache-control"), /no-store/);
+    for (const v of [1, 3]) {
+      for (const suffix of ["?v=" + v, "?meta=1&v=" + v, "/v/" + v + "?"]) {
+        assert.equal((await guest(suffix)).status, 404);
+      }
+    }
+    await runCli(["share", "review", "--revoke"]);
+    assert.equal((await guest("/v/2?")).status, 404);
+    await runCli(["delete", "review"]);
+  });
+
+  it("refuses to send a pinned share to a legacy server", async (t) => {
+    const methods = [];
+    t.mock.method(globalThis, "fetch", async (_url, options) => {
+      methods.push(options.method);
+      return Response.json({ visibility: "private", latest: 1 });
+    });
+    await assert.rejects(apiRequest(server.url, "test", "/api/docs/example", {
+      method: "PATCH", body: { visibility: "shared", shareVersion: 1 },
+    }), /Upgrade/);
+    assert.deepEqual(methods, ["GET"]);
+  });
+
+  it("serves all seven MCP tools over stdio without leaking credentials to ordinary reads", async () => {
+    const child = spawn(process.execPath, [path.resolve(__dirname, "../cli/mcp.mjs")], {
+      env: { ...process.env, AGENT_DOCS_URL: server.url, AGENT_DOCS_TOKEN: "e2e-ai-token" },
+    });
+    const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    let id = 0;
+    async function rpc(method, params) {
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) + "\n");
+      const { value } = await output.next();
+      assert.ok(value);
+      assert.doesNotMatch(value, /e2e-ai-token/);
+      const response = JSON.parse(value);
+      assert.equal(response.id, id);
+      return response;
+    }
+    async function call(name, args) {
+      const { result } = await rpc("tools/call", { name, arguments: args });
+      assert.ok(!result.isError, result.content[0].text);
+      return JSON.parse(result.content[0].text);
+    }
+    const slug = "mcp-test";
+    try {
+      const init = await rpc("initialize", { protocolVersion: "2025-06-18" });
+      assert.equal(init.result.protocolVersion, "2025-06-18");
+      child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+      assert.equal((await rpc("tools/list")).result.tools.length, 7);
+      assert.equal((await call("create_document", { slug, content: "first" })).visibility, "private");
+      assert.ok((await call("list_documents", {})).some(doc => doc.id === slug));
+      const pin = await call("share_document", { slug, action: "pin", version: 1 });
+      assert.ok(pin.shareUrl);
+      assert.equal((await call("update_document", { slug, content: "second", baseVersion: 1 })).version, 2);
+      const read = await call("get_document", { slug });
+      assert.equal(read.content, "second");
+      assert.ok(!("shareUrl" in read || "shareKey" in read));
+      assert.equal((await call("list_versions", { slug })).length, 2);
+      const conflict = await rpc("tools/call", { name: "update_document", arguments: { slug, baseVersion: 1, content: "stale" } });
+      assert.equal(conflict.result.isError, true);
+      assert.equal((await call("restore_version", { slug, version: 1, baseVersion: 2 })).version, 3);
+      const bad = await rpc("tools/call", { name: "get_document", arguments: { slug: "../bad" } });
+      assert.equal(bad.error.code, -32602);
+      assert.equal((await call("share_document", { slug, action: "revoke" })).shareUrl, null);
+    } finally {
+      child.stdin.end();
+      await runCli(["delete", slug]);
+    }
   });
 });

@@ -23,7 +23,7 @@ sequenceDiagram
 - **Public Fork vs. Private Storage**: Because forks of public GitHub repositories remain public, private or enterprise documents should be stored in a separate **Private** GitHub repository (`GITHUB_REPO=<owner>/agent-docs-data`, `GITHUB_DATA_BRANCH=main`).
 - **XSS & Origin Isolation**:
   - Viewer shell (`public/_viewer.html`) renders HTML inside `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer">` without `allow-same-origin`.
-  - Raw snapshot endpoint (`GET /api/docs/:id/v/:num`) responds with `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, and `Cache-Control: private, max-age=31536000, immutable`.
+  - Raw snapshot endpoint (`GET /api/docs/:id/v/:num`) responds with `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, and `Cache-Control: private, max-age=31536000, immutable` for owner reads. Requests with a share key use `private, no-store`.
   - Metadata endpoint (`GET /api/docs/:id?meta=1`) responds with `Cache-Control: no-store` so page refreshes reflect updates immediately.
 - **Write Ordering**: Snapshots (`docs/<slug>/vN.html`) are committed before `docs/<slug>/meta.json`, followed by `docs/_index.json` with `409` optimistic-lock retry.
 
@@ -85,8 +85,8 @@ vercel --prod --yes
 | `GET /api/docs` | `Bearer AI_TOKEN` or Cookie | List document summaries from `docs/_index.json` |
 | `POST /api/docs` | `Bearer AI_TOKEN` or Cookie | Create `v1` (`{ slug, title, content, format?: "html", note?, visibility?: "private"\|"shared" }`) |
 | `GET /api/docs/:slug[?v=N]` | Auth or `?s=<shareKey>` | Read metadata + HTML (`?meta=1` returns metadata only) |
-| `PUT /api/docs/:slug` | `Bearer AI_TOKEN` or Cookie | Append `v(N+1)` (`{ content, title?, note? }`) |
-| `PATCH /api/docs/:slug` | `Bearer AI_TOKEN` or Cookie | Update `{ visibility: "private"\|"shared" }`, `{ rotateShareKey: true }`, or `{ title }` |
+| `PUT /api/docs/:slug` | `Bearer AI_TOKEN` or Cookie | Append `v(N+1)` with `{ content, title?, note?, baseVersion? }` or `{ restoreVersion, baseVersion? }` |
+| `PATCH /api/docs/:slug` | `Bearer AI_TOKEN` or Cookie | Update `{ shareVersion: N or null }`, `{ visibility: "private"\|"shared" }`, `{ rotateShareKey: true }`, or `{ title }` |
 | `DELETE /api/docs/:slug` | `Bearer AI_TOKEN` or Cookie | Delete active document files and index entry |
 
 Slug constraint: `^[a-z0-9]+(-[a-z0-9]+){0,9}$` (1–10 words, max 80 chars, `index` reserved). Max HTML payload: `2 MB`.
@@ -100,7 +100,19 @@ OWNER_TOKEN=dev-pass AI_TOKEN=dev-ai npm run dev
 node cli/agent-docs.mjs push ./doc.html --slug user-account --title "User Account" --note "v1"
 node cli/agent-docs.mjs push ./doc.html --slug user-account --update --note "v2"
 node cli/agent-docs.mjs pull user-account --raw
-node cli/agent-docs.mjs share user-account            # --rotate | --revoke
+node cli/agent-docs.mjs share user-account --v 2      # This snapshot only
+node cli/agent-docs.mjs restore user-account --v 1 --base 2
+node cli/agent-docs.mjs share user-account --revoke
 node cli/agent-docs.mjs list
 node cli/agent-docs.mjs delete user-account
 ```
+
+## 4. Workbench API and compatibility
+
+Deploy the new API before updating clients. Older servers ignore unknown fields. Revoke pinned links before downgrading to a version that only understands whole-document sharing.
+
+- PATCH a document with `{"visibility":"shared","shareVersion":2}` for a snapshot link. Use explicit `null` for all revisions, including future changes. Omitting the field preserves an existing scope. For a new link, omission retains legacy full-history behavior. POST accepts a pin to version 1 on shared creation.
+- Only one link is active per document. Changing scope rotates the key. Rotating a private document returns 409. Making it private clears its grant. Existing links with no scope remain full-history links.
+- The server restricts guest metadata, JSON content and raw reads to the pinned snapshot. The URL's v parameter selects a revision within that permission. For a pin, latest refers to the authorized snapshot. Authenticated owners retain full access.
+- PUT with `{"restoreVersion":1,"baseVersion":2}` copies v1 into v3, retaining the document's current title and visibility. An outdated base returns 409. Re-read before submitting new work. A filename collision uses a unique candidate instead of overwriting existing HTML. The metadata SHA determines the winning revision. Interrupted writes can leave unreferenced candidates.
+- The local MCP server runs as `node cli/mcp.mjs` using the CLI environment variables. Register it as a stdio server using an absolute script path. It supports listing, creation, reading, history, updates, restore and explicit sharing. Updates and restores require baseVersion. Share keys are omitted from ordinary MCP results. See [workbench design and MCP configuration](ARTIFACT-WORKBENCH.md).
