@@ -1,185 +1,260 @@
+<div align="center">
+
 # Agent Docs
 
-[English](./README.md) | [中文](./README.zh-CN.md)
+**给任意 AI Agent 补齐类 Claude Artifacts 的在线 HTML 文档工作台 —— 默认私密、一键分享、改完秒看。**
 
-**面向任意 AI Agent 的轻量级、企业安全在线 HTML 文档托管平台** —— 基于单个 **GitHub 私有仓库** + **Vercel** 极简 Serverless 代理，零第三方运行时依赖。
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Dependencies](https://img.shields.io/badge/运行时依赖-0-0f172a)](#)
+[![Frontend](https://img.shields.io/badge/前端体积-~7.4_KB_gzip-2563eb)](#)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 
-## 项目目的
+[English](./README.md) · [简体中文](./README.zh-CN.md) · [AI 一键配置提示词](./cli/AGENT_PROMPT.md)
 
-在使用 Claude 等工具时，让 AI 设计一个架构方案、流程图或交互原型，它可以直接生成一个在线 HTML 页面供浏览，并支持“仅自己看”或“生成链接分享给别人”；但绝大多数其他 AI 工具只能输出本地文件，缺少统一、安全、可迭代的在线预览能力。
+<br />
 
-Agent Docs 就是为了给**任意 AI 工具**（Claude Code、Codex、Cursor、Antigravity、Windsurf 或自研 Agent）补齐这一能力，同时兼顾企业内部安全与极致性能：
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fbalck3py%2Fagent-docs&env=GITHUB_TOKEN,OWNER_TOKEN,AI_TOKEN&envDescription=Only%203%20required%20variables%20to%20launch%20Agent%20Docs&envLink=https%3A%2F%2Fgithub.com%2Fbalck3py%2Fagent-docs%2Fblob%2Fmain%2FREADME.zh-CN.md%23%E7%8E%AF%E5%A2%83%E5%8F%98%E9%87%8F%E8%AF%B4%E6%98%8E)
 
-- **企业级私有安全（零公开仓库）**：所有文档均存档在你的 **GitHub 私有仓库** 独立 `data` 分支中；GitHub PAT 仅存放在 Vercel 服务端环境变量里，绝不下发至浏览器。
-- **改完即看、URL 永不变**：AI 将需求总结为 **1–10 个英文词的语义化地址**（如 `/user-account.html`）。AI 更新文档只写 `data` 分支、**不触发 Vercel 重建**，刷新同一页面 **< 1 秒**即见最新版。
-- **左上角多版本瞬切**：每次更新保存独立不可变快照（`v1.html`、`v2.html`...）并附带 `immutable` 缓存头；点击页面左上角悬浮胶囊可随时瞬切查看任意历史版本及变更摘要。
-- **默认全私密 + 可随时撤销分享**：未授权访问私密文档统一返回 `404`（不暴露文档是否存在）；开启分享后生成 `/<slug>.html?s=<shareKey>`，随时可一键收回或重置链接，旧链接立即失效。
-- **极简高性能与沙箱隔离**：零第三方运行时依赖，纯原生前端总计仅 **~7.4 KB gzip**；所有 HTML 严格在无 `allow-same-origin` 的 `<iframe sandbox="allow-scripts">` 中运行，杜绝页面脚本窃取管理登录态。
-- **预留 Markdown 扩展**：数据结构已内置 `format` 字段（v1 固定 `"html"`），后续扩展自动渲染 `.md` 无需迁移任何历史数据。
-
-## 架构一览
-
-```text
-AI Agent (携带 AI_TOKEN) ──▶ Vercel 极简 API (/api/docs) ──▶ GitHub 私有仓库 (`data` 分支)
-                                                              └── docs/<slug>/
-浏览器访问 (/<slug>.html) ──▶ Vercel 服务端鉴权 & 代理             ├── meta.json
-                              └── 沙箱 iframe + 左上角版本胶囊     ├── v1.html
-                                                                  └── v2.html (不可变快照)
-```
+</div>
 
 ---
 
-## 最便捷部署方式（3 分钟上线）
+## 为什么做 Agent Docs？
 
-### 第 1 步：推送为 GitHub 私有仓库，并初始化 `data` 孤立分支
+用 Claude 设计架构方案、流程图或交互原型时，你可以直接在线打开漂亮的 HTML 页面，并自由选择“仅自己看”或“发链接给同事看”；但换成 Codex、Cursor、Antigravity、Windsurf 或其他 AI 时，往往只剩一堆本地文件，既不方便预览也难管版本。
 
-在 GitHub 新建一个 **Private（私有）** 仓库，推送 `main` 分支后，执行以下一次性命令创建专门存放文档数据的 `data` 孤立分支（内含禁止 Vercel 构建的 `vercel.json`）：
+**Agent Docs** 把这套体验带给**所有 AI Agent**，同时面向企业与个人日常使用做到极简、安全、零等待：
 
-```bash
-git checkout --orphan data
-git rm -rf .
-mkdir -p docs
-printf '{"docs":[]}\n' > docs/_index.json
-printf '{"git":{"deploymentEnabled":false}}\n' > vercel.json
-git add docs/_index.json vercel.json
-git commit -m "chore: initialize data branch"
-git push -u origin data
-git checkout main
-```
-
-### 第 2 步：准备 Token 与密钥
-
-1. **创建最小权限 GitHub Fine-Grained PAT（`GITHUB_TOKEN`）**：
-   - 打开 GitHub：**Settings → Developer settings → Personal access tokens → Fine-grained tokens**。
-   - **Repository access** 选择 **Only select repositories**，仅勾选这一个私有 `agent-docs` 仓库。
-   - **Repository permissions** 仅开启 **Contents: Read and write**，其他权限全部保持关闭。
-2. **一条命令随机生成 3 个服务密钥**：
-
-```bash
-node -e "const c=require('crypto'); console.log('AI_TOKEN=' + c.randomBytes(24).toString('base64url')); console.log('OWNER_TOKEN=' + c.randomBytes(18).toString('base64url')); console.log('SESSION_SECRET=' + c.randomBytes(32).toString('hex'));"
-```
-
-### 第 3 步：在 Vercel 一键导入部署
-
-1. 打开 Vercel，点击 **Add New → Project**，导入刚才的私有 `agent-docs` 仓库（Production Branch 保持 `main`）。
-2. 在 **Environment Variables** 中填入以下 **6 个服务端环境变量**：
-
-| 变量名 | 说明 / 示例 |
+| 核心能力 | 实际体验 |
 | :--- | :--- |
-| `GITHUB_TOKEN` | 仅授权该单个私有仓库 `Contents: Read & Write` 的 Fine-Grained PAT |
-| `GITHUB_REPO` | 仓库名，格式 `你的用户名或组织名/agent-docs` |
-| `GITHUB_DATA_BRANCH` | `data` |
-| `AI_TOKEN` | 供 AI 读写文档使用的 Bearer Token |
-| `OWNER_TOKEN` | 你在浏览器解锁控制台与私密文档用的管理口令 |
-| `SESSION_SECRET` | 32 字节随机十六进制密钥，用于签发 `HttpOnly` 登录 Cookie |
+| **语义化固定网址** | AI 自动把需求总结成 1–10 个英文词（如 `/user-account.html`），URL 永不改变，刷新即见最新版。 |
+| **改完秒看（< 1 秒）** | 文档直接写入 GitHub 数据分支，**不触发 Vercel 重建**，无需干等 30 秒部署。 |
+| **左上角多版本瞬切** | 每次迭代保留独立不可变快照（`v1.html`、`v2.html`...），左上角轻胶囊 0ms 瞬切任意历史版本。 |
+| **默认私密 + 可撤销分享** | 未授权访问私密文档统一返回 `404`；开启分享生成 `/<slug>.html?s=<shareKey>`，随时一键收回或重置。 |
+| **零依赖 + 沙箱隔离** | 零第三方运行时依赖，纯原生前端仅 **~7.4 KB gzip**；所有 HTML 在无同源权限的 `<iframe sandbox="allow-scripts">` 中隔离运行。 |
+| **预留 Markdown 扩展** | 数据结构已内置 `format` 字段（v1 为 `"html"`），后续扩展 `.md` 自动渲染无需迁移历史数据。 |
 
-3. *（推荐双保险）* 在 Vercel **Project Settings → Git → Ignored Build Step** 中填入：
+---
+
+## 工作原理与授权安全说明
+
+很多人第一次配置会担心：**“为什么 Vercel 要我的 GitHub Token？私有仓库里的内容怎么能被网页读出来，安全吗？”**
+
+下面这张图讲清完整链路：
+
+```mermaid
+sequenceDiagram
+    participant AI as AI 助手（本地）
+    participant V as Vercel 服务端代理
+    participant GH as 你的 GitHub 私有仓库
+    participant B as 你的浏览器
+
+    AI->>V: POST /api/docs（携带 AI_TOKEN + HTML）
+    V->>GH: 用服务端 GITHUB_TOKEN 写入 v1.html + meta.json
+    V-->>AI: 返回固定链接 https://你的域名/user-account.html
+
+    B->>V: 浏览器访问 /user-account.html
+    V->>V: 服务端校验管理员登录 Cookie 或 ?s=shareKey
+    alt 未授权
+        V-->>B: 直接返回 404（连文档是否存在都不暴露）
+    else 已授权
+        V->>GH: 服务端代为拉取 meta.json（实时）+ vN.html（永久缓存）
+        V-->>B: 下发内容 -> 在 sandbox="allow-scripts" iframe 中渲染
+    end
+```
+
+### 用大白话看懂 3 个密钥的作用与安全边界
+- **`GITHUB_TOKEN`（为什么必须给、为什么安全）**：浏览器**无法也不应该**直接访问你的私有 GitHub 仓库。Vercel 在这里充当**服务端守门人**——只有通过了权限校验的请求，Vercel 才会在服务端用 `GITHUB_TOKEN` 替你把文档从私有仓库取出来。该 Token 永远留在 Vercel 加密环境变量里、**绝不下发给任何浏览器**，且你只授权**单个仓库的 Contents 读写权限**，碰不到你的其他仓库和账号设置。
+- **`OWNER_TOKEN`（你自己定的网页登录密码）**：它**不是**什么复杂的系统密钥，就是**你打开网页看私有文档时要输入的登录密码**！你可以直接设成自己记得住的密码（例如 `MyDocs2026!`），不需要用命令行生成乱码，更不用担心关掉窗口找不到。
+- **`AI_TOKEN`（给 AI 读写用的钥匙）**：专门发给 AI 助手的 Bearer Token。外人就算拿到你的网页 URL，没有这个 Token 也绝对无法写入或篡改任何文档。
+- **防脚本偷密码（XSS 隔离）**：AI 生成的 HTML 全部运行在 `<iframe sandbox="allow-scripts">`（**不带** `allow-same-origin`）中，且快照接口以 `text/plain` + `CSP: sandbox` 返回，页面里的任何脚本都绝对拿不到你的登录 Cookie。
+
+---
+
+## 快速上手
+
+推荐 **方式一（交给 AI 全自动部署 + 配好读写）**，几乎不用在网页间来回复制；如果你更喜欢自己点点点，看 **方式二（2 分钟网页部署）**。
+
+> [!IMPORTANT]
+> **重要提醒：公开仓库 Fork 与私有企业文档怎么隔离？**
+> 本项目（`balck3py/agent-docs`）是**公开仓库**，而 GitHub 规定公开仓库的 Fork 也必须是公开的。
+> - **存放企业/私密文档（强烈推荐）**：直接 Fork 本仓库部署代码，同时新建 **1 个空的私有仓库**（如 `你的用户名/agent-docs-data`）专门存文档，在 Vercel 填一下 `GITHUB_REPO=你的用户名/agent-docs-data` 和 `GITHUB_DATA_BRANCH=main` 即可——**代码公开享受一键更新，文档 100% 私有存档！**
+> - **仅做个人非敏感体验**：直接 Fork 部署，`GITHUB_REPO` 留空不填，Vercel 会自动识别你当前部署的仓库。
+
+### 方式一：AI 一键全自动部署与配置（最省心，强烈推荐）
+
+> [!NOTE]
+> **关于自动化边界的坦诚说明**：借助 `gh`（GitHub CLI）和 `vercel`（Vercel CLI），AI 可以自动帮你 Fork/建私有文档仓库、生成 `AI_TOKEN`、配置全部 Vercel 环境变量、完成线上部署并自动写好 AI 读写规则；**唯一需要你手动点一下鼠标的**是去 GitHub 网页生成 Fine-Grained Token（出于安全限制，GitHub 官方禁止任何 API / CLI / MCP 自动创建 PAT）。
+
+1. 复制下方 [AI 一键配置提示词（完整全自动版）](#ai-一键配置提示词) 直接发给你的 **Claude Code / Cursor / Codex / Antigravity**。
+2. 对话过程中只需配合 AI 做 **2 件小事**：
+   - 告诉 AI 你想给自己设的网页登录密码（`OWNER_TOKEN`，比如 `MyDocs2026!`）；
+   - 点击 AI 给你的直达链接 [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new) 生成只限单个仓库的 Token 发给它。
+3. 剩下的建库、配环境变量、Vercel 部署、本地环境与规则写入、连通性测试，**全部由 AI 自动一步到位完成**！
+
+### 方式二：2 分钟手动网页部署
+
+1. **一键导入（无需手动 clone）**：
+   - 直接点顶部的 **[Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fbalck3py%2Fagent-docs&env=GITHUB_TOKEN,OWNER_TOKEN,AI_TOKEN)**（Vercel 会自动帮你 Fork 并导入），或者先点 [Fork 本仓库](https://github.com/balck3py/agent-docs/fork) 再去 [vercel.com/new](https://vercel.com/new) 导入。
+2. *（存私有/企业文档推荐）* 打开 [github.com/new](https://github.com/new) 新建 1 个 **Private（私有）** 仓库（例如 `agent-docs-data`，勾选 **Add a README file** 让 `main` 分支初始化好）。
+3. **直达链接生成最小权限 GitHub Token**：打开 [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new)
+   - **Repository access**：选 **Only select repositories** → 选中你的私有文档仓库（或 Fork 的 `agent-docs` 仓库）。
+   - **Repository permissions**：展开后只把 **Contents** 设为 **Read and write**。
+   - 点击底部的 **Generate token** 并复制。
+4. **在 Vercel 填入 3 个必填环境变量**：
+   - `GITHUB_TOKEN`：粘贴第 3 步生成的 Token。
+   - `OWNER_TOKEN`：**自己随便填一个好记的登录密码**（如 `MyDocs2026!`）——以后打开网页看私有文档时输入它。
+   - `AI_TOKEN`：给 AI 用的读写密钥（可自定义强密码，或用 `node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"` 生成）。
+   - *（如果做了第 2 步独立私有文档仓库）* 顺手补填 `GITHUB_REPO=你的用户名/agent-docs-data` 和 `GITHUB_DATA_BRANCH=main`。
+5. 点击 **Deploy**，几十秒后打开网址，输入你的 `OWNER_TOKEN` 即可使用！
+
+<details>
+<summary><strong>进阶：如果你是自己建的单私有仓库双分支模式（代码在 <code>main</code>、文档在 <code>data</code> 分支）</strong></summary>
+
+1. 一次性初始化孤立 `data` 分支（内置禁用 Vercel 构建的 `vercel.json`）：
+   ```bash
+   git checkout --orphan data
+   git rm -rf .
+   mkdir -p docs
+   printf '{"docs":[]}\n' > docs/_index.json
+   printf '{"git":{"deploymentEnabled":false}}\n' > vercel.json
+   git add docs/_index.json vercel.json
+   git commit -m "chore: initialize data branch"
+   git push -u origin data
+   git checkout main
+   ```
+2. *（推荐双保险）* 在 Vercel **Project Settings → Git → Ignored Build Step** 中填入：
    ```bash
    if [ "$VERCEL_GIT_COMMIT_REF" = "main" ]; then exit 1; else exit 0; fi
    ```
-   *（Vercel 约定 `exit 1` 执行构建、`exit 0` 跳过构建，确保仅 `main` 分支触发部署，写 `data` 分支完全不耗构建额度。）*
-4. 点击 **Deploy**，等待几十秒即可上线！
+   *（Vercel 约定：`exit 1` 执行构建、`exit 0` 跳过构建，确保写 `data` 分支完全不触发部署。）*
 
-> **企业合规提示**：Vercel 免费 Hobby 版条款仅限个人非商业使用；若用于企业正式生产环境，建议使用 Vercel Pro，或直接把同一套零依赖 Node 服务部署到公司内网（可参考 `scripts/dev-server.mjs`）。
+</details>
+
+---
+
+## 环境变量说明
+
+**只需填 3 个必填项**，其余 3 项均有自动默认值，不必手动操心：
+
+| 变量名 | 是否必填 | 默认值 / 自动行为 | 大白话说明 |
+| :--- | :---: | :--- | :--- |
+| `GITHUB_TOKEN` | **必填** | 无 | 仅限单个文档仓库 `Contents: Read & Write` 的 GitHub Token，留在服务端代你读写文档。 |
+| `OWNER_TOKEN` | **必填** | 无 | **你自己定的网页登录密码**（如 `MyDocs2026!`），打开网站或私密页面时输入它解锁。 |
+| `AI_TOKEN` | **必填** | 无 | 给 AI 助手读写文档的密钥，防止别人拿到链接乱改或读取私有文档。 |
+| `GITHUB_REPO` | 可选 | **自动读取 Vercel 当前部署的仓库**（`VERCEL_GIT_REPO_OWNER/SLUG`） | 文档存放在哪个 `用户名/仓库名`。**如果代码仓库是公开 Fork，请务必把它设为你的私有文档仓库**（如 `你的用户名/agent-docs-data`）。 |
+| `GITHUB_DATA_BRANCH` | 可选 | `data` | 存放文档快照的分支名。若 `GITHUB_REPO` 指向新建的独立私有文档仓库，可填 `main`。 |
+| `SESSION_SECRET` | 可选 | 自动基于 `GITHUB_TOKEN` + `OWNER_TOKEN` 派生 | 签发登录 Cookie 的内部密钥，普通用户无需填写。 |
+
+> [!TIP]
+> **企业合规提示**：Vercel 免费 Hobby 版条款仅限个人非商业使用；企业正式生产环境建议使用 Vercel Pro，或直接把同一套零依赖 Node 服务部署到公司内网（参见 `scripts/dev-server.mjs`）。
 
 ---
 
 ## 使用方式
 
-### 1. 网页端（人机交互）
-- **管理控制台（`/`）**：输入一次 `OWNER_TOKEN` 即可解锁（签发 `HttpOnly` 会话 Cookie），支持按标题/Slug 即时筛选、一键切换 `Private / Shared`、复制或重置分享链接、删除文档。
-- **文档浏览页（`/<slug>.html`）**：
-  - 每次刷新 `/<slug>.html` 自动实时拉取最新版本（< 1 秒）。
-  - 点击页面**左上角悬浮版本胶囊**，可查看全部历史版本的时间与变更摘要，并 0ms 瞬切回任意旧版。
-  - 点击“Share”获得带密钥的分享链接 `/<slug>.html?s=<shareKey>`；后续 AI 继续迭代 `v2`/`v3` 时分享链接保持不变，点击“Make Private”或“Rotate Link”可立即让旧链接失效。
+### 网页端
+- **管理控制台（`/`）**：输入你的 `OWNER_TOKEN` 解锁 → 浏览/搜索文档、一键切换 `Private / Shared`、复制或重置分享链接、删除文档。
+- **文档浏览页（`/<slug>.html`）**：刷新即见最新版；点击**左上角悬浮版本胶囊**即可查看所有历史版本的时间与变更说明并 0ms 瞬切。
 
-### 2. 本地零配置试跑与测试
+### 本地零配置试跑与测试
 
 ```bash
-# 运行完整单元测试 + 端到端测试（零外部依赖）
 npm test
-
-# 启动本地调试服务（数据存在 .local-data/，无需先配 GitHub）
-OWNER_TOKEN=dev-owner AI_TOKEN=dev-ai SESSION_SECRET=dev-secret-change-me npm run dev
+OWNER_TOKEN=MyDocs2026! AI_TOKEN=dev-ai npm run dev
 ```
 
-### 3. CLI 与 REST API（AI 读写）
+<details>
+<summary><strong>CLI 命令与 REST API 速查</strong></summary>
 
-配置环境变量：
-
-```bash
-export AGENT_DOCS_URL="https://你的域名.vercel.app"
-export AGENT_DOCS_TOKEN="<你的 AI_TOKEN>"
-```
-
-**零依赖 CLI**（`cli/agent-docs.mjs`）：
+配置 `AGENT_DOCS_URL` 与 `AGENT_DOCS_TOKEN` 后：
 
 ```bash
-# 新建 v1（语义化英文短横线 slug，1-10 个词）
+# 零依赖 CLI（cli/agent-docs.mjs）
 node cli/agent-docs.mjs push ./proposal.html --slug user-account --title "用户登录方案" --note "初稿"
-
-# 追加 v2（URL 仍为 /user-account.html，刷新即见最新版）
 node cli/agent-docs.mjs push ./proposal-v2.html --slug user-account --update --note "补充 OAuth 时序图"
-
-# 回读最新或指定历史版本源码
 node cli/agent-docs.mjs pull user-account --raw
-node cli/agent-docs.mjs pull user-account --v 1 --raw
-
-# 列表、开启分享、重置分享链、收回分享、删除
+node cli/agent-docs.mjs share user-account            # 支持 --rotate | --revoke
 node cli/agent-docs.mjs list
-node cli/agent-docs.mjs share user-account
-node cli/agent-docs.mjs share user-account --rotate
-node cli/agent-docs.mjs share user-account --revoke
 node cli/agent-docs.mjs delete user-account
 ```
 
-**REST API 速查**（写操作与列表接口均需请求头 `Authorization: Bearer <AI_TOKEN>`）：
+| 方法与路径 | 鉴权方式 | 作用 |
+| :--- | :--- | :--- |
+| `POST /api/docs` | `Bearer AI_TOKEN` | 新建 `v1`（`{ slug, title, content, note?, visibility? }`） |
+| `PUT /api/docs/:slug` | `Bearer AI_TOKEN` | 追加 `v(N+1)`（保持 `/<slug>.html` 不变） |
+| `GET /api/docs` | `Bearer AI_TOKEN` 或 Cookie | 获取文档列表 |
+| `GET /api/docs/:slug[?v=N]` | 登录态 / Token / `?s=<shareKey>` | 读取元数据 + HTML（加 `?meta=1` 仅拉元数据） |
+| `PATCH /api/docs/:slug` | `Bearer AI_TOKEN` 或 Cookie | 切换 `visibility`、`{ rotateShareKey: true }` 或改标题 |
+| `DELETE /api/docs/:slug` | `Bearer AI_TOKEN` 或 Cookie | 移除活跃索引（私有 Git 提交历史仍保留审计轨迹） |
 
-| 方法与路径 | 作用 |
-| :--- | :--- |
-| `POST /api/docs` | 新建 `v1`（`{ slug, title, content, note?, visibility? }`）→ 返回 `{ id, version, url, shareUrl }` |
-| `PUT /api/docs/:slug` | 追加 `v(N+1)`（`{ content, title?, note? }`）→ 保持 `/<slug>.html` 不变 |
-| `GET /api/docs` | 列出所有文档摘要 |
-| `GET /api/docs/:slug[?v=N]` | 读取元数据 + 指定/最新版 HTML 正文（加 `?meta=1` 仅返回元数据） |
-| `PATCH /api/docs/:slug` | 切换 `visibility`（`"private"`/`"shared"`）、`{ rotateShareKey: true }` 或修改 `title` |
-| `DELETE /api/docs/:slug` | 从活跃索引移除（私有仓库 Git 提交历史仍保留审计记录） |
+</details>
 
 ---
 
-## 一键复制给 AI 的自动配置提示词
+## AI 一键配置提示词
 
-把下方提示词中的 `<你的部署地址>` 和 `<你的 AI_TOKEN>` 替换掉（或者直接留空，让 AI 主动向你询问），整段复制发送给 **Claude Code、Cursor、Codex、Antigravity** 或任意支持命令行/网络的 AI 助手，它会自动完成本地环境配置、持久规则写入以及读写连通性测试。
+还没部署？复制 **提示词 1**，让 AI 通过 GitHub CLI + Vercel CLI 一条龙帮你部署并接好读写；已经部署好了？展开复制 **提示词 2** 即可。
 
-*（此提示词也独立保存在 [cli/AGENT_PROMPT.md](./cli/AGENT_PROMPT.md)。）*
+*（两套中英提示词也完整保存在 [cli/AGENT_PROMPT.md](./cli/AGENT_PROMPT.md)。）*
+
+### 提示词 1：全自动一条龙（AI 帮你建库、Vercel 部署并配好读写）
 
 ````markdown
-请你帮我自动配置并接入我的 **Agent Docs** 在线 HTML 文档服务，以后每当我让你输出方案设计、架构图、交互原型或报告时，你都可以自动发布成在线可浏览的 HTML 页面并支持多版本迭代。
+请你帮我一条龙部署并配置 **Agent Docs**（https://github.com/balck3py/agent-docs），让我以后向你提需求时，你可以自动把方案、架构图、报告或原型发布成我专属的在线 HTML 页面。
 
-### 我的服务配置
-- `AGENT_DOCS_URL`：`<你的部署地址>`（例如 `https://your-app.vercel.app`）
+### 第一步：准备仓库与密钥（能自动化的全部由你执行）
+1. 先检查我本地的 `gh`（GitHub CLI）和 `vercel`（Vercel CLI 或 `npx vercel`）是否已安装并登录；如果没登录，引导我完成登录。
+2. 只向我确认 2 个问题：
+   - 我想给自己设什么网页登录密码作为 `OWNER_TOKEN`？（向我说明：这就是我以后在浏览器打开网页看私密文档时输入的密码，随便起一个好记的即可。）
+   - 是否新建一个独立的**私有仓库**（如 `agent-docs-data`，推荐存放企业/私密文档）专门存文档数据？
+3. 自动处理仓库：
+   - Fork `balck3py/agent-docs` 并克隆到本地（如果本地还没有）。
+   - 如果我选择独立私有文档仓库，用 `gh repo create agent-docs-data --private --add-readme` 自动建好私有仓库。
+4. 发给我直达链接 **https://github.com/settings/personal-access-tokens/new**，明确告诉我只需选 2 项（Repository access 选 `Only select repositories` 并勾选对应文档仓库；Repository permissions 只把 `Contents` 设为 `Read and write`），等我把生成的 `GITHUB_TOKEN` 发给你。（说明：GitHub 禁止程序自动生成 PAT，这是唯一需要手动点一下的地方。）
+5. 用本地 Node 命令自动生成一个强随机 `AI_TOKEN`（`crypto.randomBytes(24).toString('base64url')`），不需要我手敲。
+
+### 第二步：用 Vercel CLI 自动部署上线
+1. 在克隆好的 `agent-docs` 目录下，非交互式完成关联与环境变量写入：
+   - `vercel link --yes`
+   - `vercel env add GITHUB_TOKEN production --value "<GITHUB_TOKEN>" --sensitive --yes`
+   - `vercel env add OWNER_TOKEN production --value "<OWNER_TOKEN>" --sensitive --yes`
+   - `vercel env add AI_TOKEN production --value "<AI_TOKEN>" --sensitive --yes`
+   - 如果使用了独立私有文档仓库，再补加 `GITHUB_REPO`（`<我的用户名>/agent-docs-data`）和 `GITHUB_DATA_BRANCH`（`main`）。
+2. 执行 `vercel --prod --yes` 完成线上部署，拿到线上域名 `AGENT_DOCS_URL`。
+
+### 第三步：持久化本地配置、写入 AI 读写规则并自检
+1. 把 `AGENT_DOCS_URL` 和 `AGENT_DOCS_TOKEN`（即 `AI_TOKEN`）安全写入我的本地用户环境变量（**绝对禁止把任何密钥提交到 Git**）。
+2. 把下面“长期读写规则”写入你当前工具的持久化规则文件中（`CLAUDE.md` / `AGENTS.md` / `.cursor/rules/` / 我的全局用户规则），规则中只引用 `$AGENT_DOCS_URL` 与 `$AGENT_DOCS_TOKEN`，不硬编码密钥。
+3. 立即调用 `GET $AGENT_DOCS_URL/api/docs`（带 `Authorization: Bearer $AGENT_DOCS_TOKEN`）完成连通性自检，然后把线上访问地址发给我，并提醒我打开网页时输入我刚才设的 `OWNER_TOKEN` 密码即可查看。
+
+### 长期读写规则（写入持久化配置）
+今后每当我让你输出方案、设计、报告、图表或交互原型 HTML 时：
+- 将需求总结为 1–10 个小写英文单词的短横线 `slug`（如 `user-account`，禁止使用 `index`）。
+- 生成自包含单文件 HTML（≤ 2 MB），兼容 `<iframe sandbox="allow-scripts">` 隔离环境。
+- 统一携带 `Authorization: Bearer $AGENT_DOCS_TOKEN` 调用 `$AGENT_DOCS_URL/api/docs`：
+  - 新建 v1：`POST /api/docs`（`{ slug, title, note, visibility: "private", content }`）
+  - 迭代新版（保持 `/<slug>.html` 不变）：需要时先 `GET /api/docs/<slug>` 回读，再 `PUT /api/docs/<slug>`（`{ content, note }`）
+  - 分享 / 重置 / 收回（仅在我明确要求时）：`PATCH /api/docs/<slug>`（`{ visibility: "shared" | "private" }` 或 `{ rotateShareKey: true }`）
+- 默认始终设为 `private`。发布后回复固定链接 `https://<host>/<slug>.html`、版本号 `vN`（若开启分享则一并给 `shareUrl`）。
+````
+
+<details>
+<summary><strong>提示词 2：已经手动部署好 —— 仅让 AI 接入读写</strong></summary>
+
+````markdown
+请帮我接入已部署好的 **Agent Docs** 在线 HTML 文档服务：
+- `AGENT_DOCS_URL`：`<你的线上地址>`
 - `AGENT_DOCS_TOKEN`：`<你的 AI_TOKEN>`
 
-### 第一阶段：立即执行一次性自动配置
-1. 如果上面两个字段还是占位符，请先向我询问真实的部署地址与 `AI_TOKEN`。
-2. 帮我把 `AGENT_DOCS_URL` 和 `AGENT_DOCS_TOKEN` 安全写入我的本地用户环境变量（如 Windows 用户环境变量、`~/.zshrc`、`~/.bashrc` 或被 `.gitignore` 忽略的本地 `.env`）。**安全红线：绝对禁止把真实 Token 写入任何 Git 仓库追踪的代码、配置或文档中。**
-3. 把下面“第二阶段：长期读写规范”自动写入你当前工具的持久化规则/指令文件中（例如 `CLAUDE.md`、`AGENTS.md`、`.cursor/rules/` 或我的全局用户规则/Skill），规则文件中只引用 `$AGENT_DOCS_URL` 和 `$AGENT_DOCS_TOKEN`，不要硬编码真实密钥。
-4. 立即执行一次只读连通性自检：带着请求头 `Authorization: Bearer $AGENT_DOCS_TOKEN` 请求 `GET $AGENT_DOCS_URL/api/docs`，向我汇报是否鉴权成功以及当前已有几篇文档。
-
-### 第二阶段：长期读写规范（写入持久化规则）
-今后每当我让你输出方案、设计文档、架构图表、报告或交互式 HTML 预览时，按以下流程执行：
-1. **语义化 URL（slug）**：将需求总结为 **1–10 个小写英文单词的短横线格式**（正则 `^[a-z0-9]+(-[a-z0-9]+){0,9}$`，最长 80 字符，禁止使用 `index`），例如用户登录方案用 `user-account` 或 `oauth-login-flow`。
-2. **生成单文件 HTML**：产出结构清晰、响应式、自包含的单个 HTML 文件（≤ 2 MB，样式/脚本内联或引用可靠 CDN）。注意页面运行在 `<iframe sandbox="allow-scripts">` 隔离沙箱内，不可依赖父页面 Cookie 或同源存储。
-3. **读写接口规范**（所有请求携带 `Authorization: Bearer $AGENT_DOCS_TOKEN` 与 `Content-Type: application/json`）：
-   - **查看已有文档列表**：`GET $AGENT_DOCS_URL/api/docs`
-   - **首次发布（创建 v1）**：`POST $AGENT_DOCS_URL/api/docs`，Body 为 `{ "slug": "<slug>", "title": "<标题>", "note": "<版本说明>", "visibility": "private", "content": "<完整 HTML>" }`
-   - **修改/迭代已有文档**（保持 `/<slug>.html` 链接不变，自动追加 `v2`、`v3`...）：
-     1) 如需基于旧版修改，先回读：`GET $AGENT_DOCS_URL/api/docs/<slug>`（可带 `?v=<版本号>`）
-     2) 发布新版：`PUT $AGENT_DOCS_URL/api/docs/<slug>`，Body 为 `{ "content": "<新版 HTML>", "note": "<本次改动说明>" }`
-   - **分享 / 重置 / 收回链接**（仅在我明确要求时执行）：
-     `PATCH $AGENT_DOCS_URL/api/docs/<slug>`，传 `{ "visibility": "shared" }`、`{ "rotateShareKey": true }` 或 `{ "visibility": "private" }`。
-   - *（若当前环境存在 `cli/agent-docs.mjs`，也可等效使用 `node cli/agent-docs.mjs push/pull/list/share`。）*
-4. **安全与回复要求**：
-   - 默认始终设为 `visibility: "private"`，除非我明确要求生成分享链接。
-   - 若新建时返回 `409 Conflict`，不要盲目覆盖，应先确认是改用 `PUT` 追加新版本还是换一个更具体的 `slug`。
-   - 每次发布或更新完成后，在回复中直接给出固定访问链接 `https://<host>/<slug>.html`、当前版本号（`vN`）；如已开启分享，一并附上 `shareUrl`。
+1. 如果上面还是占位符，请先问我拿到真实地址和 `AI_TOKEN`。
+2. 将 `AGENT_DOCS_URL` 与 `AGENT_DOCS_TOKEN` 写入我的本地用户环境变量（严禁提交到任何 Git 仓库）。
+3. 将以下长期读写规则写入你当前工具的持久化规则文件中（只引用 `$AGENT_DOCS_URL` 和 `$AGENT_DOCS_TOKEN`）：
+   - 需求总结为 1–10 个小写英文词 kebab-case `slug`（如 `user-account`，禁用 `index`）。
+   - 生成自包含 HTML（≤ 2 MB，兼容 `<iframe sandbox="allow-scripts">`）。
+   - 携带 `Authorization: Bearer $AGENT_DOCS_TOKEN`：新建 v1 用 `POST /api/docs`（默认 `private`），迭代先 `GET /api/docs/<slug>` 回读再 `PUT /api/docs/<slug>` 追加 `v(N+1)`（保持 `/<slug>.html` 不变），仅在我要求时用 `PATCH /api/docs/<slug>` 分享/重置/收回。
+   - 发布后返回固定链接、版本号 `vN` 与分享链（如有）。
+4. 立刻请求 `GET $AGENT_DOCS_URL/api/docs` 验证连通性并汇报结果。
 ````
+
+</details>

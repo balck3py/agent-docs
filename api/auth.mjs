@@ -3,6 +3,7 @@ import {
   buildSessionCookie,
   getAuthContext,
   isSecureRequest,
+  resolveSessionSecret,
   signSessionToken,
   verifyOwnerCredentials,
 } from "../lib/auth.mjs";
@@ -23,7 +24,7 @@ export default async function handler(req, res) {
       if (!verifyOwnerCredentials(token, process.env)) {
         throw new HttpError(401, "UNAUTHORIZED", "Invalid owner token");
       }
-      const sessionToken = signSessionToken(process.env.SESSION_SECRET);
+      const sessionToken = signSessionToken(resolveSessionSecret(process.env));
       return sendJson(
         res,
         200,

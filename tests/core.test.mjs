@@ -3,14 +3,17 @@ import crypto from "node:crypto";
 import { describe, it } from "node:test";
 import {
   getAuthContext,
+  resolveSessionSecret,
   safeEqual,
   SESSION_COOKIE_NAME,
   signSessionToken,
+  verifyOwnerCredentials,
   verifySessionToken,
 } from "../lib/auth.mjs";
 import { createDocService, validateSlug } from "../lib/doc-service.mjs";
 import { createGitHubStore } from "../lib/github-store.mjs";
 import { getOrigin, getQuery, HttpError, MAX_CONTENT_BYTES, readJsonBody } from "../lib/http.mjs";
+import { resolveGitHubRepo } from "../lib/runtime.mjs";
 
 function createMemoryStore({ failFirstIndexConflict = false, failNextMetaPut = false } = {}) {
   const files = new Map();
@@ -102,6 +105,39 @@ describe("auth", () => {
     assert.deepEqual(
       getAuthContext({ headers: {} }, env),
       { isAi: false, isOwner: false, isPrivileged: false }
+    );
+  });
+
+  it("auto-derives session secret when SESSION_SECRET is omitted and auto-detects Vercel repo", () => {
+    const envWithoutSecret = { OWNER_TOKEN: "MyDocs2026!", GITHUB_TOKEN: "pat-1" };
+    const derived = resolveSessionSecret(envWithoutSecret);
+    assert.ok(derived && derived.length === 64);
+    assert.equal(verifyOwnerCredentials("MyDocs2026!", envWithoutSecret), true);
+    assert.equal(verifyOwnerCredentials("wrong", envWithoutSecret), false);
+
+    // Changing OWNER_TOKEN changes the derived secret (auto-invalidating old cookies)
+    assert.notEqual(
+      resolveSessionSecret({ OWNER_TOKEN: "NewPass!", GITHUB_TOKEN: "pat-1" }),
+      derived
+    );
+    // Explicit SESSION_SECRET still takes precedence
+    assert.equal(
+      resolveSessionSecret({ OWNER_TOKEN: "MyDocs2026!", SESSION_SECRET: "custom-secret" }),
+      "custom-secret"
+    );
+
+    // Auto-detect GITHUB_REPO from Vercel system env vars when GITHUB_REPO is unset
+    assert.equal(
+      resolveGitHubRepo({ VERCEL_GIT_REPO_OWNER: "balck3py", VERCEL_GIT_REPO_SLUG: "agent-docs" }),
+      "balck3py/agent-docs"
+    );
+    assert.equal(
+      resolveGitHubRepo({
+        GITHUB_REPO: "balck3py/private-docs",
+        VERCEL_GIT_REPO_OWNER: "balck3py",
+        VERCEL_GIT_REPO_SLUG: "agent-docs",
+      }),
+      "balck3py/private-docs"
     );
   });
 });
