@@ -132,6 +132,7 @@ describe("agent-docs end-to-end", () => {
     assert.equal(loginRes.status, 200);
     const setCookie = loginRes.headers.get("set-cookie");
     assert.match(setCookie, /HttpOnly/i);
+    assert.match(setCookie, /Max-Age=34560000/);
     const cookieHeader = setCookie.split(";")[0];
 
     // 5. AI pushes v2 -> immediate refresh sees latest=2 with no-store
@@ -146,6 +147,7 @@ describe("agent-docs end-to-end", () => {
     });
     assert.equal(metaRes.status, 200);
     assert.equal(metaRes.headers.get("cache-control"), "no-store");
+    assert.match(metaRes.headers.get("set-cookie"), /Max-Age=34560000/);
     const meta = await metaRes.json();
     assert.equal(meta.latest, 2);
     assert.equal(meta.versions.length, 2);

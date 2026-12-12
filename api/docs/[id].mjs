@@ -1,4 +1,4 @@
-import { getAuthContext } from "../../lib/auth.mjs";
+import { getAuthContext, issueOwnerSessionCookie } from "../../lib/auth.mjs";
 import { getOrigin, getQuery, HttpError, readJsonBody, sendError, sendJson } from "../../lib/http.mjs";
 import { getDocService } from "../../lib/runtime.mjs";
 
@@ -19,7 +19,11 @@ export default async function handler(req, res) {
         includeContent,
         origin,
       });
-      return sendJson(res, 200, doc, { "Cache-Control": "no-store" });
+      const headers = { "Cache-Control": "no-store" };
+      if (auth.isOwner) {
+        headers["Set-Cookie"] = issueOwnerSessionCookie(req, process.env);
+      }
+      return sendJson(res, 200, doc, headers);
     }
 
     if (!auth.isPrivileged) {

@@ -1,10 +1,8 @@
 import {
   buildClearSessionCookie,
-  buildSessionCookie,
   getAuthContext,
   isSecureRequest,
-  resolveSessionSecret,
-  signSessionToken,
+  issueOwnerSessionCookie,
   verifyOwnerCredentials,
 } from "../lib/auth.mjs";
 import { HttpError, readJsonBody, sendError, sendJson } from "../lib/http.mjs";
@@ -15,7 +13,11 @@ export default async function handler(req, res) {
 
     if (req.method === "GET") {
       const auth = getAuthContext(req, process.env);
-      return sendJson(res, 200, { authenticated: auth.isOwner }, { "Cache-Control": "no-store" });
+      const headers = { "Cache-Control": "no-store" };
+      if (auth.isOwner) {
+        headers["Set-Cookie"] = issueOwnerSessionCookie(req, process.env);
+      }
+      return sendJson(res, 200, { authenticated: auth.isOwner }, headers);
     }
 
     if (req.method === "POST") {
@@ -24,14 +26,13 @@ export default async function handler(req, res) {
       if (!verifyOwnerCredentials(token, process.env)) {
         throw new HttpError(401, "UNAUTHORIZED", "Invalid owner token");
       }
-      const sessionToken = signSessionToken(resolveSessionSecret(process.env));
       return sendJson(
         res,
         200,
         { authenticated: true },
         {
           "Cache-Control": "no-store",
-          "Set-Cookie": buildSessionCookie(sessionToken, { secure }),
+          "Set-Cookie": issueOwnerSessionCookie(req, process.env),
         }
       );
     }
