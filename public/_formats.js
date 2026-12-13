@@ -39,10 +39,11 @@ export function preview(raw, format) {
   const body = format === "svg"
     ? '<img alt="SVG preview" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(raw) + '">'
     : markdown(raw);
-  return `<!doctype html><meta charset="utf-8"><style>
-  body{max-width:760px;margin:5vh auto;padding:0 5vw;line-height:1.65;font-family:system-ui;color:#222136;overflow-wrap:anywhere}
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+  body{margin:0 auto;padding:clamp(20px,5vw,60px);line-height:1.65;font-family:system-ui;color:#222136;overflow-wrap:anywhere}
   img{width:100%;max-height:88vh}h1,h2,h3{line-height:1.3;letter-spacing:-.025em}
   blockquote{border-left:3px solid #9064ff;padding:8px 16px;margin-inline:0;background:#f7f4ff}
   a{color:#6940dc}code,pre{background:#f2f2f7;border-radius:6px;padding:3px}pre{overflow:auto;padding:12px}
+  @media print{body{padding:0}pre{white-space:pre-wrap}h1,h2,h3{break-after:avoid}}
   </style>${body}`;
 }

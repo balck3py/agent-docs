@@ -1,7 +1,7 @@
-import { showDiff } from "./_diff.js";
 import { preview } from "./_formats.js";
 import { sharing } from "./_links.js";
-import { initEditor, connectData, hasDraft } from "./_editor.js";
+import { connectData } from "./_data.js";
+import { downloadHtml, printPdf } from "./_download.js";
 import { initTemplates } from "./_templates.js";
 
 const pageType = document.body?.dataset?.page;
@@ -16,15 +16,6 @@ function showToast(msg) {
   toastTimer = setTimeout(() => {
     el.hidden = true;
   }, 2400);
-}
-
-async function copyText(text, label = "Link copied") {
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast(label);
-  } catch {
-    showToast("Copy failed. Select the text and copy manually.");
-  }
 }
 
 function formatTime(iso) {
@@ -248,9 +239,8 @@ async function initViewer() {
   const key = params.get("s");
   const query = key ? "?s=" + encodeURIComponent(key) : "";
   const frame = el("doc-frame"), panel = el("history-panel"), dialog = el("sharing");
-  const source = el("source"), baseline = el("baseline");
-  let meta, active, html, loadId = 0, viewId = 0, mode = "preview";
-  let width = "full";
+  const menu = el("download-menu");
+  let meta, active, html, loadId = 0;
   const cache = new Map();
 
   function toggleHistory(open) {
@@ -281,15 +271,10 @@ async function initViewer() {
     el("revision").textContent = "v" + active + (pinned ? " · Pinned" : active === meta.latest ? " · Latest" : "");
     el("dashboard").hidden = !meta.isOwner && !meta.member;
     el("share").hidden = !meta.isOwner;
-    el("edit").hidden = el("duplicate").hidden = !meta.writable;
-    el("copy-source").textContent = "Copy " + meta.format.toUpperCase();
-    el("download").title = "Download " + meta.format.toUpperCase();
-    el("download").setAttribute("aria-label", el("download").title);
+    el("duplicate").hidden = !meta.writable;
     el("restore").hidden = !meta.writable || active === meta.latest;
     el("restore").textContent = "Restore v" + active + " as a new version";
-    document.querySelector('[data-mode="compare"]').hidden = meta.versions.length < 2;
     el("version-list").replaceChildren();
-    baseline.replaceChildren();
     for (const item of [...meta.versions].reverse()) {
       const btn = document.createElement("button");
       btn.className = "version-item" + (item.v === active ? " active" : "");
@@ -300,7 +285,6 @@ async function initViewer() {
       const time = document.createElement("span");
       time.className = "muted";
       time.textContent = formatTime(item.at);
-      if (hasDraft(meta, item.v)) top.textContent += " · Local draft";
       top.append(time);
       const note = document.createElement("span");
       note.className = "version-item-note";
@@ -312,9 +296,7 @@ async function initViewer() {
         if (active !== item.v) selectVersion(item.v).catch(err => showToast(err.message));
       };
       el("version-list").append(btn);
-      if (item.v !== active) baseline.add(new Option("v" + item.v, item.v));
     }
-    baseline.value = active > 1 ? active - 1 : meta.latest;
   }
 
   async function selectVersion(version) {
@@ -337,84 +319,81 @@ async function initViewer() {
     // Never parse document HTML on the host origin.
     frame.srcdoc = preview(html, meta.format);
     resetData();
-    el("stage").hidden = el("workbench").hidden = false;
-    await setView(mode);
+    el("data-bar").hidden = !meta.writable || active !== meta.latest || meta.format !== "html" || !html.includes("data-agent-state");
+    el("stage").hidden = false;
   }
 
-  function applyWidth() {
-    if (mode === "preview" && width !== "full") el("stage").dataset.width = width;
-    else delete el("stage").dataset.width;
-    document.querySelectorAll("[data-width][aria-pressed]").forEach(btn => {
-      btn.setAttribute("aria-pressed", String(btn.dataset.width === width));
-    });
-  }
-
-  async function setView(next) {
-    const request = ++viewId;
-    mode = next;
-    document.querySelectorAll("[data-mode]").forEach(btn => {
-      btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode));
-    });
-    applyWidth();
-    el("data-bar").hidden = !meta.writable || mode !== "preview" || active !== meta.latest || meta.format !== "html" || !html.includes("data-agent-state");
-    frame.hidden = el("devices").hidden = el("focus").hidden = mode !== "preview";
-    el("code-view").hidden = mode === "preview";
-    el("copy-source").hidden = mode !== "source";
-    el("compare-controls").hidden = mode !== "compare";
-    el("source-label").textContent = slug + "." + meta.format + " · v" + active;
-    el("change-summary").textContent = "";
-    source.textContent = mode === "source" ? html : "";
-    source.scrollTop = source.scrollLeft = 0;
-    if (mode !== "compare") return;
-    source.textContent = "Loading…";
-    try {
-      const older = await snapshot(Number(baseline.value));
-      if (request !== viewId) return;
-      el("change-summary").textContent = showDiff(source, older, html);
-    } catch (err) {
-      if (request === viewId) source.textContent = err.message;
+  function setWidth(width) {
+    el("stage").dataset.width = width;
+    for (const button of el("layouts").children) {
+      button.setAttribute("aria-pressed", String(button.dataset.width === width));
     }
   }
+  for (const button of el("layouts").children) {
+    button.onclick = () => setWidth(button.dataset.width);
+  }
 
-  document.querySelectorAll("[data-mode]").forEach(btn => btn.onclick = () => setView(btn.dataset.mode));
-  document.querySelectorAll("button[data-width]").forEach(btn => btn.onclick = () => {
-    width = btn.dataset.width;
-    applyWidth();
-  });
-  baseline.onchange = () => setView("compare");
-  el("history").onclick = () => {
-    if (panel.hidden) renderHistory();
-    toggleHistory(panel.hidden);
-  };
+  function toggleDownloads(open) {
+    menu.hidden = !open;
+    el("download").setAttribute("aria-expanded", String(open));
+  }
+  function closeMenus() {
+    toggleHistory(false);
+    toggleDownloads(false);
+  }
+  el("history").onclick = () => toggleHistory(panel.hidden);
+  el("download").onclick = () => toggleDownloads(menu.hidden);
   document.addEventListener("click", event => {
     if (!event.target.closest(".identity")) toggleHistory(false);
+    if (!event.target.closest(".downloads")) toggleDownloads(false);
   });
-  window.addEventListener("blur", () => toggleHistory(false));
-  el("focus").onclick = () => {
-    el("workbench").hidden = true;
-    el("unfocus").hidden = false;
+  window.addEventListener("blur", closeMenus);
+  document.addEventListener("focusin", event => {
+    if (!event.target.closest(".downloads")) toggleDownloads(false);
+    if (!event.target.closest(".identity")) toggleHistory(false);
+  });
+
+  // Browsers require a user gesture for native fullscreen. On first load
+  // fill the tab, then use the Fullscreen API on an explicit button click.
+  function immersive(on) {
+    closeMenus();
+    el("workbench").hidden = on;
+    el("unfocus").hidden = !on;
+  }
+  el("focus").onclick = async () => {
+    immersive(true);
     el("unfocus").focus();
+    if (document.fullscreenEnabled && !document.fullscreenElement) {
+      try { await document.documentElement.requestFullscreen(); }
+      catch { /* In-tab reading stays available on restricted browsers. */ }
+    }
   };
   el("unfocus").onclick = () => {
-    el("workbench").hidden = false;
-    el("unfocus").hidden = true;
+    immersive(false);
     el("focus").focus();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   };
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) immersive(false);
+  });
   document.addEventListener("keydown", event => {
-    if (event.key !== "Escape") return;
-    if (!panel.hidden) {
+    if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+    if (!menu.hidden) {
+      toggleDownloads(false);
+      el("download").focus();
+    } else if (!panel.hidden) {
       toggleHistory(false);
       el("history").focus();
-    }
-    if (!el("unfocus").hidden) el("unfocus").click();
+    } else if (!el("unfocus").hidden) el("unfocus").click();
   });
-  el("copy-source").onclick = () => copyText(html, "Source copied");
-  el("download").onclick = () => {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([html], { type: "application/octet-stream" }));
-    link.download = slug + "-v" + active + "." + meta.format;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+
+  el("download-html").onclick = () => {
+    toggleDownloads(false);
+    downloadHtml(preview(html, meta.format), slug + "-v" + active);
+  };
+  el("download-pdf").onclick = () => {
+    toggleDownloads(false);
+    printPdf(preview(html, meta.format), showToast);
   };
 
   el("duplicate").onclick = () => {
@@ -459,20 +438,15 @@ async function initViewer() {
       method: "PUT",
       body: JSON.stringify({ restoreVersion: target, baseVersion }),
     });
-    meta = { ...result, provider: meta.provider, draftSpace: meta.draftSpace };
-    mode = "preview";
+    meta = result;
     await selectVersion(result.version);
     showToast("Restored v" + target + " as v" + result.version);
   });
 
   const current = () => ({ meta, html, active, slug });
   const resetData = connectData({ frame, endpoint, apiJson, current });
-  initEditor({ endpoint, apiJson, current, snapshot, selectVersion, setMeta: result => {
-    meta = { ...result, provider: meta.provider, draftSpace: meta.draftSpace };
-    mode = "preview";
-  }, showToast });
   el("share").onclick = sharing({ dialog, current, endpoint, apiJson, update(result) {
-    meta = { ...result, provider: meta.provider, draftSpace: meta.draftSpace };
+    meta = result;
     renderHistory();
   } });
 
@@ -484,7 +458,9 @@ async function initViewer() {
       const requested = Number(params.get("v"));
       await selectVersion(meta.versions.some(item => item.v === requested) ? requested : meta.latest);
       el("viewer-state").hidden = true;
-      if (meta.isOwner && location.hash === "#share") {
+      const manageLinks = meta.isOwner && location.hash === "#share";
+      immersive(!manageLinks);
+      if (manageLinks) {
         history.replaceState(null, "", location.pathname + location.search);
         el("share").click();
       }

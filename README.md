@@ -54,12 +54,12 @@ In the browser, open your deployed URL (or `/<slug>.html`) and enter your `OWNER
 
 ## 4. Artifact workbench
 
-Choose **New document** to start from one of six templates. The launch checklist can also save progress for editors. Use **Edit** to change source alongside a sandbox preview, recover a local draft and review changes before publishing a new version. A conflicting edit leaves your draft available to save as a private copy.
+Publish revisions through your agent using MCP, the CLI or the REST API. The viewer opens in a full-tab reading view at **Wide**. Use the top-right button to reveal the toolbar. The title menu contains version history, restore and private copy actions. Switch between Narrow, Default, Wide and Fill without reloading the document.
 
-Switch between a live preview, source and version comparison. Try tablet and phone widths, copy the markup, download the selected snapshot or hide the toolbar. Open the title menu to restore a revision as a new version or create a private copy under a fresh slug.
+**Download** saves the selected revision as HTML or opens the browser print dialog for PDF. Choose **Save as PDF** in the dialog. Markdown and SVG downloads are wrapped in viewable HTML. Use `pull --raw` for the original source.
 
 **Check the scope before sharing.** The viewer defaults to one snapshot for seven days. Create independent links for different reviewers, then rotate or revoke each separately. Whole-document links include past and future revisions. Existing links keep their original scope.
 
-For limited team or agent access, configure `DOC_ACCESS_JSON` with a reader or editor role for selected slugs or prefixes. The original `AI_TOKEN` has administrator access. Optional owner-only AI editing requires an HTTPS Chat Completions endpoint, model and key. Sending an edit transmits the draft and instruction to that provider. See [.env.example](.env.example).
+For limited team or agent access, configure `DOC_ACCESS_JSON` with a reader or editor role for selected slugs or prefixes. The original `AI_TOKEN` has administrator access. See [.env.example](.env.example).
 
 Register `node /absolute/path/to/agent-docs/cli/mcp.mjs` as a local stdio MCP server with AGENT_DOCS_URL and AGENT_DOCS_TOKEN supplied by the client environment. Upgrade the API before relying on scoped sharing. See the [API and CLI reference](docs/ARCHITECTURE.md) and [workbench design and MCP examples (Chinese)](docs/ARTIFACT-WORKBENCH.md).

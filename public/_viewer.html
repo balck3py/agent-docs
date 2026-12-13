@@ -17,97 +17,57 @@
           </svg>
         </a>
         <button id="history" aria-expanded="false" aria-controls="history-panel">
-          <strong id="doc-title"></strong><span id="revision"></span> ▾
+          <strong id="doc-title"></strong><span id="revision"></span><span class="history-caret" aria-hidden="true">▾</span>
         </button>
         <div id="history-panel" hidden>
           <div class="panel-heading"><strong>Version history</strong><span id="visibility" class="badge"></span></div>
           <div id="version-list" class="version-list"></div>
+          <section id="data-bar" hidden>
+            <span id="data-status" role="status">Shared with editors of this document</span>
+            <button id="load-data" class="btn btn-sm">Load data</button>
+            <button id="save-data" class="btn btn-sm">Save data</button>
+          </section>
           <button id="duplicate" class="btn" hidden>Create private copy</button>
           <button id="restore" class="btn" hidden></button>
         </div>
       </div>
-      <div class="modes" role="group" aria-label="View">
-        <button data-mode="preview" aria-pressed="true">Preview</button>
-        <button id="edit" hidden>Edit</button>
-        <button data-mode="source" aria-pressed="false">Source</button>
-        <button data-mode="compare" aria-pressed="false" hidden>Compare</button>
+      <div id="layouts" role="group" aria-label="Document width">
+        <button data-width="narrow" aria-pressed="false">Narrow</button>
+        <button data-width="default" aria-pressed="false">Default</button>
+        <button data-width="wide" aria-pressed="true">Wide</button>
+        <button data-width="fill" aria-pressed="false">Fill</button>
       </div>
       <div class="actions">
-        <div id="devices" role="group" aria-label="Preview width">
-          <button data-width="full" title="Full width" aria-label="Full width" aria-pressed="true">
-            <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3m-4 0h8"/></svg>
+        <div class="downloads">
+          <button id="download" title="Download" aria-label="Download" aria-expanded="false" aria-controls="download-menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></svg>
+            <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 5 3 3 3-3"/></svg>
           </button>
-          <button data-width="768" title="Tablet · 768 px" aria-label="Tablet" aria-pressed="false">
-            <svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 19h2"/></svg>
-          </button>
-          <button data-width="390" title="Phone · 390 px" aria-label="Phone" aria-pressed="false">
-            <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 19h2"/></svg>
-          </button>
+          <div id="download-menu" hidden>
+            <button id="download-html">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg>
+              <span>HTML<small>Save a standalone page</small></span>
+            </button>
+            <button id="download-pdf">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v15H5V2h1m8 0v6h5M9 13h6m-6 4h4"/></svg>
+              <span>PDF<small>Choose “Save as PDF” in Print</small></span>
+            </button>
+          </div>
         </div>
-        <button id="copy-source" class="btn" hidden>Copy HTML</button>
-        <button id="download" title="Download HTML" aria-label="Download HTML">
-          <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></svg>
+        <button id="share" class="btn btn-primary" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></svg>Share
         </button>
-        <button id="share" class="btn btn-primary" hidden>Share</button>
-        <button id="focus" title="Hide toolbar" aria-label="Hide toolbar">
-          <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+        <button id="focus" title="Full screen" aria-label="Full screen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
         </button>
       </div>
     </header>
-    <button id="unfocus" class="btn" hidden>Show toolbar</button>
-    <main id="stage" hidden>
+    <button id="unfocus" class="btn" hidden title="Exit full screen · Show toolbar" aria-label="Exit full screen and show toolbar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6"/></svg>
+    </button>
+    <main id="stage" data-width="wide" hidden>
       <iframe id="doc-frame" class="doc-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Document content"></iframe>
-      <section id="data-bar" hidden>
-        <span id="data-status" role="status">Shared with editors of this document</span>
-        <button id="load-data" class="btn btn-sm">Load data</button>
-        <button id="save-data" class="btn btn-sm">Save data</button>
-      </section>
-      <section id="code-view" hidden>
-        <div class="code-head">
-          <label id="compare-controls" hidden>Compare <select id="baseline" aria-label="Compare from"></select> → </label>
-          <span id="source-label"></span>
-          <span id="change-summary" aria-live="polite"></span>
-        </div>
-        <pre id="source" tabindex="0"></pre>
-      </section>
     </main>
-    <dialog id="editor" aria-labelledby="editor-title">
-      <div class="edit-head">
-        <strong id="editor-title">Edit draft</strong>
-        <span id="draft-status" role="status"></span>
-        <button id="review-draft" class="btn">Review changes</button>
-        <button id="close-editor" class="btn">Close</button>
-      </div>
-      <div class="edit-grid">
-        <div class="edit-input">
-          <textarea id="draft" aria-label="Document source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-          <details id="assistant" hidden>
-            <summary>Suggest an edit with AI</summary>
-            <p id="provider-info"></p>
-            <textarea id="instruction" rows="2" maxlength="4000" aria-label="Edit instructions" placeholder="What should change?"></textarea>
-            <button id="suggest" class="btn">Send and suggest</button>
-            <button id="undo-ai" class="btn" hidden>Undo suggestion</button>
-          </details>
-        </div>
-        <iframe id="live" title="Draft preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
-      </div>
-      <p id="edit-message" role="status"></p>
-      <div class="edit-foot">
-        <button id="discard" class="btn btn-danger">Discard</button>
-        <button id="draft-copy" class="btn">Save as copy</button>
-        <input class="input" id="note" placeholder="What changed?" aria-label="Version note" maxlength="300">
-        <button id="publish" class="btn btn-primary">Publish</button>
-      </div>
-    </dialog>
-    <dialog id="review" aria-labelledby="review-title">
-      <div class="edit-head">
-        <strong id="review-title"></strong>
-        <span id="review-detail"></span>
-        <button id="close-review" class="btn">Back</button>
-        <button id="apply-ai" class="btn btn-primary" hidden>Apply to draft</button>
-      </div>
-      <pre id="review-source" tabindex="0"></pre>
-    </dialog>
     <dialog id="remix" aria-labelledby="remix-title">
       <form method="dialog"><button class="btn btn-ghost" aria-label="Close">✕</button></form>
       <h2 id="remix-title">Create private copy</h2>

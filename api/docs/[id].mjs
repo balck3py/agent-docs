@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { provider, suggest } from "../../lib/suggest.mjs";
+import { suggest } from "../../lib/suggest.mjs";
 import { permitted, requireEdit, responseFor } from "../../lib/access.mjs";
 import { validateSlug } from "../../lib/doc-service.mjs";
 import { getAuthContext, issueOwnerSessionCookie } from "../../lib/auth.mjs";
@@ -37,11 +36,7 @@ export default async function handler(req, res) {
         origin,
       });
       const headers = { "Cache-Control": "no-store" };
-      if (permitted(auth, id)) {
-        doc.draftSpace = auth.member ? createHash("sha256").update(auth.member.sha256).digest("hex").slice(0, 20) : "owner";
-      }
       if (auth.isOwner) {
-        doc.provider = provider(process.env)?.host;
         headers["Set-Cookie"] = issueOwnerSessionCookie(req, process.env);
       }
       return sendJson(res, 200, responseFor(auth, doc), headers);

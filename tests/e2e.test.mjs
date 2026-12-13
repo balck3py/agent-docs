@@ -123,6 +123,13 @@ describe("agent-docs end-to-end", () => {
     const viewerHtml = await viewerRes.text();
     assert.match(viewerHtml, /sandbox="allow-scripts"/);
     assert.doesNotMatch(viewerHtml, /allow-same-origin/);
+    assert.deepEqual([...viewerHtml.matchAll(/<button data-width="(\w+)"/g)].map(m => m[1]),
+      ["narrow", "default", "wide", "fill"]);
+    assert.match(viewerHtml, /id="stage" data-width="wide"/);
+    assert.match(viewerHtml, /data-width="wide" aria-pressed="true"/);
+    assert.match(viewerHtml, /id="download-html"/);
+    assert.match(viewerHtml, /id="download-pdf"/);
+    assert.doesNotMatch(viewerHtml, /data-mode=|id="(?:edit|editor|devices|source|compare|draft)"/);
 
     // 3. Unauthenticated requests to private doc metadata and version snapshot both return 404
     assert.equal((await fetch(`${server.url}/api/docs/user-account?meta=1`)).status, 404);
