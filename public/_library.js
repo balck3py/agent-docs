@@ -285,7 +285,12 @@ el("login-form").onsubmit = async event => {
   }
 };
 el("logout-btn").onclick = () => withBusy(el("logout-btn"), async () => {
-  await apiJson("/api/auth", { method: "DELETE" });
-  await session();
+  // Stop queued private thumbnail reads before invalidating the session.
+  clearDocs();
+  try {
+    await apiJson("/api/auth", { method: "DELETE" });
+  } finally {
+    await session();
+  }
 });
 session().catch(err => showToast(err.message));

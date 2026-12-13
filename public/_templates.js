@@ -1,3 +1,4 @@
+import { themeFrame } from "./_theme.js";
 import { preview } from "./_formats.js";
 
 const templates = [
@@ -13,6 +14,7 @@ export function initTemplates(apiJson) {
   const el = id => document.getElementById(id);
   const dialog = el("templates"), error = el("template-error");
   const submit = el("create-template"), previewFrame = el("template-preview");
+  const applyTheme = themeFrame(previewFrame);
   let choice, content, format;
   async function select(index) {
     choice = index;
@@ -31,7 +33,7 @@ export function initTemplates(apiJson) {
       const text = await res.text();
       if (choice !== index) return;
       content = text;
-      previewFrame.srcdoc = preview(content, format);
+      previewFrame.srcdoc = applyTheme(preview(content, format), content, format);
       submit.disabled = false;
     } catch (err) { error.textContent = err.message; }
   }

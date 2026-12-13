@@ -1,3 +1,4 @@
+import { isAdaptive, themedPage } from "./_palette.js";
 import { preview } from "./_formats.js";
 
 // Library previews are passive snapshots. Do not enable scripts, forms,
@@ -12,6 +13,15 @@ export function covers() {
   const active = new Map();
   const sources = new WeakMap();
   const loaded = new Set();
+  // Passive frames cannot listen for theme messages. Repaint only these
+  // thumbnails from their existing markup without fetching the file again.
+  const prefix = () => '<!doctype html><html data-theme="' + document.documentElement.dataset.theme + '">';
+  document.addEventListener("appearancechange", () => {
+    for (const cover of loaded) {
+      const frame = cover.querySelector('iframe[data-mode="adaptive"]');
+      if (frame) frame.srcdoc = frame.srcdoc.replace(/^<!doctype html><html data-theme="(light|dark)">/, prefix());
+    }
+  });
   const resize = new ResizeObserver(entries => {
     for (const { target, contentRect } of entries) {
       target.style.setProperty("--scale", contentRect.width * .86 / 800);
@@ -34,7 +44,10 @@ export function covers() {
       frame.tabIndex = -1;
       frame.referrerPolicy = "no-referrer";
       frame.title = "Static document preview";
-      frame.srcdoc = "<!doctype html>" + policy + style + preview(raw, doc.format || "html");
+      const page = preview(raw, doc.format || "html");
+      const adaptive = isAdaptive(raw, doc.format);
+      frame.dataset.mode = adaptive ? "adaptive" : "original";
+      frame.srcdoc = (adaptive ? prefix() : "<!doctype html>") + policy + style + (adaptive ? themedPage(page, "cover") : page);
       cover.append(frame);
       resize.observe(cover);
       loaded.add(cover);
@@ -78,6 +91,7 @@ export function covers() {
     },
     clear() {
       observer.disconnect();
+      observer.takeRecords();
       resize.disconnect();
       pending.clear();
       loaded.clear();

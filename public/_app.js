@@ -1,4 +1,6 @@
 import { pageScroller } from "./_scroll.js";
+import { themeFrame } from "./_theme.js";
+import { isAdaptive, themedPage } from "./_palette.js";
 import { preview } from "./_formats.js";
 import { sharing } from "./_links.js";
 import { connectData } from "./_data.js";
@@ -17,6 +19,7 @@ async function initViewer() {
   const query = key ? "?s=" + encodeURIComponent(key) : "";
   const frame = el("doc-frame"), panel = el("history-panel"), dialog = el("sharing");
   const menu = el("download-menu");
+  const applyTheme = themeFrame(frame);
   const display = pageScroller(frame, el("workbench"));
   let meta, active, html, loadId = 0;
   const cache = new Map();
@@ -124,7 +127,9 @@ async function initViewer() {
     history.replaceState(null, "", url);
     renderHistory();
     // Never parse document HTML on the host origin.
-    display(preview(html, meta.format), meta, version);
+    const page = applyTheme(preview(html, meta.format), html, meta.format);
+    el("stage").dataset.mode = frame.dataset.mode;
+    display(page, meta, version);
     resetData();
     el("data-bar").hidden = !meta.writable || active !== meta.latest || meta.format !== "html" || !html.includes("data-agent-state");
     el("stage").hidden = false;
@@ -185,13 +190,18 @@ async function initViewer() {
     } else if (!el("show-toolbar").hidden) toggleToolbar();
   });
 
+  function exportPage(target) {
+    const page = preview(html, meta.format);
+    return isAdaptive(html, meta.format) ? themedPage(page, target) : page;
+  }
+
   el("download-html").onclick = () => {
     toggleDownloads(false);
-    downloadHtml(preview(html, meta.format), slug + "-v" + active);
+    downloadHtml(exportPage("download"), slug + "-v" + active);
   };
   el("download-pdf").onclick = () => {
     toggleDownloads(false);
-    printPdf(preview(html, meta.format), showToast);
+    printPdf(exportPage("print"), showToast);
   };
 
   el("duplicate").onclick = () => {

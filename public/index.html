@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
+    <link rel="modulepreload" href="/_palette.js">
+    <script type="module" src="/_theme.js"></script>
     <title>Agent Docs</title>
     <link rel="stylesheet" href="/_app.css" />
     <link rel="stylesheet" href="/_library.css" />
@@ -14,6 +16,13 @@
         <span class="brand-dot" aria-hidden="true"></span>
         <span>Agent Docs</span>
       </div>
+      <label class="theme-picker" title="Appearance">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
+        <span>Appearance</span>
+        <select data-theme-picker aria-label="Appearance">
+          <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+        </select>
+      </label>
     </header>
 
     <main class="container" id="library-page">
@@ -34,6 +43,13 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
             <input id="search-input" type="search" placeholder="Search" aria-label="Search by title or slug" autocomplete="off" aria-keyshortcuts="/">
             <kbd>/</kbd>
+          </label>
+          <label class="theme-picker" title="Appearance">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
+            <span>Appearance</span>
+            <select data-theme-picker aria-label="Appearance">
+              <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+            </select>
           </label>
           <button id="logout-btn" class="icon-button" aria-label="Sign out" title="Sign out">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5"/></svg>

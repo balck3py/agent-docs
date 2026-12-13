@@ -1,3 +1,4 @@
+import { injectHead } from "./_palette.js";
 import { readingProgress } from "./_reading.js";
 
 // Runs inside the opaque preview sandbox. Keep its viewport the size of the
@@ -80,8 +81,7 @@ export function pageScroller(frame, toolbar) {
     window.scrollTo({ top: 0, behavior: "instant" });
     stage.style.removeProperty("--document-height");
     // Only instrument the transient preview. Keep the original snapshot intact.
-    const doctype = page.match(/^\s*<!doctype\s+html[^>]*>/i)?.[0] || "";
     const hook = `<script>(${trackDocument})(${id})</script>`;
-    frame.srcdoc = doctype + hook + page.slice(doctype.length);
+    frame.srcdoc = injectHead(page, hook);
   };
 }

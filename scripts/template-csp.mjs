@@ -1,9 +1,10 @@
 // Refresh only the dashboard script allowlist after changing bundled templates.
+import { bridge } from "../public/_palette.js";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 const root = new URL("../public/templates/", import.meta.url);
-const hashes = new Set();
+const hashes = new Set(["'sha256-" + createHash("sha256").update(bridge).digest("base64") + "'"]);
 for (const name of readdirSync(root).sort()) {
   if (!name.endsWith(".html")) continue;
   const text = readFileSync(new URL(name, root), "utf8").replaceAll("\r\n", "\n");

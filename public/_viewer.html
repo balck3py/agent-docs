@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
+    <link rel="modulepreload" href="/_palette.js">
+    <script type="module" src="/_theme.js"></script>
     <title>Agent Docs Viewer</title>
     <link rel="modulepreload" href="/_reading.js" />
     <link rel="modulepreload" href="/_scroll.js" />
@@ -23,6 +25,13 @@
           <strong id="doc-title"></strong><span id="revision"></span><span class="history-caret" aria-hidden="true">▾</span>
         </button>
         <div id="history-panel" hidden>
+          <label class="theme-picker" title="Appearance">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
+            <span>Appearance</span>
+            <select data-theme-picker aria-label="Appearance">
+              <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+            </select>
+          </label>
           <div class="panel-heading"><strong>Version history</strong><span id="visibility" class="badge"></span></div>
           <div id="version-list" class="version-list"></div>
           <section id="data-bar" hidden>
@@ -112,6 +121,13 @@
     </dialog>
     <div id="viewer-state" class="viewer-state" hidden>
       <div class="card login-card">
+        <label class="theme-picker" title="Appearance">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
+          <span>Appearance</span>
+          <select data-theme-picker aria-label="Appearance">
+            <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+          </select>
+        </label>
         <h1 id="state-heading">Document Unavailable</h1>
         <p id="state-message" class="muted"></p>
         <form id="viewer-login-form" class="stack" hidden>
