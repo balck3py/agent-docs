@@ -1,3 +1,5 @@
+import { readingProgress } from "./_reading.js";
+
 // Runs inside the opaque preview sandbox. Keep its viewport the size of the
 // screen so vh units, sticky navigation and fixed controls keep working.
 function trackDocument(id) {
@@ -52,6 +54,7 @@ function trackDocument(id) {
 
 export function pageScroller(frame, toolbar) {
   const stage = frame.parentElement;
+  const progress = readingProgress();
   let id = 0;
   function sync() {
     frame.contentWindow?.postMessage({ type: "reader:scroll", id, top: window.scrollY }, "*");
@@ -65,12 +68,14 @@ export function pageScroller(frame, toolbar) {
     if (event.source !== frame.contentWindow || data?.id !== id) return;
     if (data.type === "reader:height" && Number.isFinite(data.height)) {
       stage.style.setProperty("--document-height", Math.max(0, Math.min(data.height, 1e7)) + "px");
+      progress.measured();
       sync();
     } else if (data.type === "reader:jump" && Number.isFinite(data.top)) {
       window.scrollTo({ top: data.top, behavior: "instant" });
     }
   });
-  return page => {
+  return (page, doc, version) => {
+    progress.begin(doc, version);
     id++;
     window.scrollTo({ top: 0, behavior: "instant" });
     stage.style.removeProperty("--document-height");

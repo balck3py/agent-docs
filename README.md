@@ -38,23 +38,22 @@ Read https://github.com/balck3py/agent-docs (including its configuration and doc
 
 ## 3. How to Use
 
-Send the prompt below to your AI tool once. From then on, whenever you ask for a proposal, diagram, or HTML prototype, the AI will publish or update it online and return the link:
+Send the following setup prompt to your agent once. Each deployment includes the [authoring skill](public/agent-docs/SKILL.md). MCP delivers it at initialization. Run `node cli/agent-docs.mjs guide` to read it offline.
 
 ```text
-Connect to my deployed Agent Docs service (help me configure AGENT_DOCS_URL and AGENT_DOCS_TOKEN locally), reference only their variable names in persistent rules (never commit secrets to Git), and verify access via GET /api/docs (Authorization: Bearer <TOKEN>).
-When delivering HTML proposals, diagrams, or prototypes:
-- Use a 1-10 word lowercase English kebab-case slug (not index), single-file HTML <= 2 MB;
-- Create v1: POST /api/docs ({ slug, title, note, visibility: "private", content });
-- Update: GET /api/docs/<slug> then PUT /api/docs/<slug> ({ content, note, baseVersion: latest }), keeping /<slug>.html unchanged;
-- Only share on request. PATCH /api/docs/<slug> with { link: { action: "create", version: N, expiresAt: "<future ISO timestamp>" } }. Return only the new link and version.
-- Revoke one link by sending { link: { action: "revoke", id: "<link id>" } } to the same endpoint.
+Connect my Agent Docs service using AGENT_DOCS_URL and AGENT_DOCS_TOKEN from the local environment. Help me configure missing variables locally. Keep secrets out of chat and persistent rules.
+Read and follow the Agent Docs SKILL.md from MCP initialization, public/agent-docs/SKILL.md in the repository or /agent-docs/SKILL.md on my deployment. Register it as a skill or save a project rule to load it before Agent Docs tasks in future sessions. Tell me if persistence is unavailable.
+Verify read access with list_documents or GET /api/docs using bearer authentication. Report any read-only restrictions. Do not publish a test document.
+When I request delivery through Agent Docs, author for Fill with 100% fluid width, transparent page background and natural scrolling. Check narrow and wide layouts before publishing. Create private documents by default. Read the latest source before updates, preserve the URL and send baseVersion and a short change note. Return the URL, version and any layout warnings. Share only on request, defaulting to the selected revision for seven days.
 ```
+
+Run `node cli/agent-docs.mjs check report.html` in the repository before uploading. It needs no credentials. Write responses include advisory `warnings` and preserve the original source.
 
 In the browser, open your deployed URL (or `/<slug>.html`) and enter your `OWNER_TOKEN` password to view private documents, switch historical versions in the top-left corner, or copy/revoke share links.
 
 ## 4. Artifact workbench
 
-Publish revisions through your agent using MCP, the CLI or the REST API. The viewer opens in a full-tab reading view at **Wide**. Use the top-right button to reveal the toolbar. The title menu contains version history, restore and private copy actions. Switch between Narrow, Default, Wide and Fill without reloading the document.
+Publish revisions through your agent using MCP, the CLI or the REST API. The viewer starts in full-tab mode at **Wide** on desktop and **Fill** on phones. It remembers the toolbar, width preferences and each revision’s reading position locally. New revisions appear as optional updates. Use the top-right button to reveal the toolbar. The title menu contains version history, restore and private copy actions. Switch between Narrow, Default, Wide and Fill without reloading the document.
 
 **Download** saves the selected revision as HTML or opens the browser print dialog for PDF. Choose **Save as PDF** in the dialog. Markdown and SVG downloads are wrapped in viewable HTML. Use `pull --raw` for the original source.
 

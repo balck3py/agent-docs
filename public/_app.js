@@ -3,7 +3,7 @@ import { preview } from "./_formats.js";
 import { sharing } from "./_links.js";
 import { connectData } from "./_data.js";
 import { downloadHtml, printPdf } from "./_download.js";
-import { initTemplates } from "./_templates.js";
+import { readerSettings, watchVersions } from "./_reading.js";
 
 const pageType = document.body?.dataset?.page;
 let toastTimer = null;
@@ -45,6 +45,7 @@ async function apiJson(url, options = {}) {
   if (!res.ok) {
     const err = new Error(data?.error?.message || `HTTP ${res.status}`);
     err.status = res.status;
+    err.code = data?.error?.code;
     throw err;
   }
   return data;
@@ -75,7 +76,15 @@ async function initDashboard() {
 
   let allDocs = [];
   let role, readOnly;
-  initTemplates(apiJson);
+  const create = document.getElementById("new-document");
+  let openTemplates;
+  create.onclick = () => withBusy(create, async () => {
+    if (!openTemplates) {
+      const { initTemplates } = await import("./_templates.js");
+      openTemplates = initTemplates(apiJson);
+    }
+    openTemplates();
+  });
 
   async function refreshDocs() {
     const data = await apiJson("/api/docs");
@@ -245,6 +254,13 @@ async function initViewer() {
   const display = pageScroller(frame, el("workbench"));
   let meta, active, html, loadId = 0;
   const cache = new Map();
+  const settings = readerSettings(setWidth);
+  const refreshNotice = watchVersions({
+    current: () => meta,
+    check: () => apiJson(endpoint + (query ? query + "&" : "?") + "meta=1&check=1"),
+    open: () => openDocument(null),
+    showToast,
+  });
 
   function toggleHistory(open) {
     panel.hidden = !open;
@@ -255,16 +271,11 @@ async function initViewer() {
     if (cache.has(version)) return cache.get(version);
     const res = await fetch(endpoint + "/v/" + version + query, { cache: "no-store" });
     if (!res.ok) throw new Error("Unable to open v" + version + ". Check access and refresh.");
-    const value = await res.text();
-    // Bound retained content. Guest requests always recheck link access.
-    if (!key) {
-      if (cache.size >= 4) cache.delete(cache.keys().next().value);
-      cache.set(version, value);
-    }
-    return value;
+    return res.text();
   }
 
   function renderHistory() {
+    refreshNotice();
     const pinned = !meta.isOwner && !meta.member && meta.shareVersion;
     const label = pinned ? "Shared · v" + meta.shareVersion : "Shared";
     el("visibility").textContent = meta.visibility === "private" ? "Private" : label;
@@ -302,25 +313,52 @@ async function initViewer() {
     }
   }
 
-  async function selectVersion(version) {
+  // Initial view and explicit updates get content and authorized metadata in
+  // one request. Later history switches need only a single raw snapshot.
+  async function openDocument(requested) {
     const request = ++loadId;
-    let next;
-    el("workbench").inert = true;
+    const args = new URLSearchParams(query);
+    if (requested) args.set("v", requested);
+    let doc;
     try {
-      next = await snapshot(version);
-    } finally {
-      if (request === loadId) el("workbench").inert = false;
+      doc = await apiJson(endpoint + (args.size ? "?" + args : ""));
+    } catch (err) {
+      if (!requested || err.code !== "VERSION_NOT_FOUND") throw err;
+      doc = await apiJson(endpoint + query);
     }
     if (request !== loadId) return;
+    if (meta && doc.createdAt !== meta.createdAt) cache.clear();
+    const { content, ...details } = doc;
+    meta = details;
+    document.title = meta.title + " · Agent Docs";
+    showVersion(doc.version, content);
+  }
+
+  async function selectVersion(version) {
+    const request = ++loadId;
+    el("workbench").inert = true;
+    try {
+      const next = await snapshot(version);
+      if (request === loadId) showVersion(version, next);
+    } finally {
+      el("workbench").inert = false;
+    }
+  }
+
+  function showVersion(version, content) {
     active = version;
-    html = next;
+    html = content;
+    if (!key && !cache.has(version)) {
+      if (cache.size >= 4) cache.delete(cache.keys().next().value);
+      cache.set(version, content);
+    }
     const url = new URL(location.href);
     if (active === meta.latest) url.searchParams.delete("v");
     else url.searchParams.set("v", active);
     history.replaceState(null, "", url);
     renderHistory();
     // Never parse document HTML on the host origin.
-    display(preview(html, meta.format));
+    display(preview(html, meta.format), meta, version);
     resetData();
     el("data-bar").hidden = !meta.writable || active !== meta.latest || meta.format !== "html" || !html.includes("data-agent-state");
     el("stage").hidden = false;
@@ -333,7 +371,7 @@ async function initViewer() {
     }
   }
   for (const button of el("layouts").children) {
-    button.onclick = () => setWidth(button.dataset.width);
+    button.onclick = () => settings.choose(button.dataset.width);
   }
 
   function toggleDownloads(open) {
@@ -364,6 +402,7 @@ async function initViewer() {
     el("unfocus").hidden = !on;
   }
   el("focus").onclick = async () => {
+    settings.remember(true);
     immersive(true);
     el("unfocus").focus();
     if (document.fullscreenEnabled && !document.fullscreenElement) {
@@ -372,12 +411,16 @@ async function initViewer() {
     }
   };
   el("unfocus").onclick = () => {
+    settings.remember(false);
     immersive(false);
     el("focus").focus();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   };
   document.addEventListener("fullscreenchange", () => {
-    if (!document.fullscreenElement) immersive(false);
+    if (!document.fullscreenElement) {
+      settings.remember(false);
+      immersive(false);
+    }
   });
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
@@ -456,13 +499,11 @@ async function initViewer() {
   async function loadDoc() {
     try {
       if (!slug) throw new Error("Invalid document URL");
-      meta = await apiJson(endpoint + (query ? query + "&" : "?") + "meta=1");
-      document.title = meta.title + " · Agent Docs";
       const requested = Number(params.get("v"));
-      await selectVersion(meta.versions.some(item => item.v === requested) ? requested : meta.latest);
+      await openDocument(Number.isSafeInteger(requested) && requested > 0 ? requested : null);
       el("viewer-state").hidden = true;
       const manageLinks = meta.isOwner && location.hash === "#share";
-      immersive(!manageLinks);
+      immersive(!manageLinks && settings.immersive());
       if (manageLinks) {
         history.replaceState(null, "", location.pathname + location.search);
         el("share").click();
@@ -473,6 +514,8 @@ async function initViewer() {
       el("state-message").textContent = login ? "Sign in with your owner password or team access token." : err.message;
       el("viewer-login-form").hidden = !login;
       el("viewer-state").hidden = false;
+    } finally {
+      el("loading").hidden = true;
     }
   }
 

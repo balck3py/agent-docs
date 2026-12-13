@@ -321,7 +321,7 @@ body {
 [hidden] { display: none !important; }
 .viewer-body {
   --accent: #6840df;
-  --bg: #f5f5fa;
+  --bg: #fff;
   --toolbar: 0px;
   min-height: 100dvh;
 }
@@ -438,7 +438,7 @@ body {
   --viewport: calc(100dvh - var(--toolbar));
   min-height: var(--viewport);
   height: var(--document-height, var(--viewport));
-  background: #f6f7fa;
+  background: var(--bg);
 }
 #stage[data-width="narrow"] { --width: 50vw; }
 #stage[data-width="default"] { --width: 65vw; }
@@ -452,8 +452,7 @@ body {
   height: var(--viewport);
   margin: auto;
   border: 0;
-  background: white;
-  box-shadow: 0 0 0 1px #1729600d;
+  background: transparent;
 }
 .print-sheet { position: fixed; left: -200vw; top: 0; width: 210mm; height: 297mm; border: none; pointer-events: none; }
 #data-bar { padding: 10px; border-top: 1px solid var(--border); }
@@ -527,3 +526,28 @@ dialog label { display: block; margin: 18px 0 6px; font-size: 14px; font-weight:
   #template-preview { min-height: 324px; }
   #templates { padding: 14px; }
 }
+
+#loading {
+  position: fixed; inset: 0; display: grid; place-content: center; gap: 14px;
+  color: var(--muted); font-size: 14px; animation: reveal .15s .15s backwards;
+}
+#loading::before {
+  content: ""; height: 3px; background: var(--accent); border-radius: 3px;
+  animation: loading 1s ease-in-out infinite alternate;
+}
+@keyframes reveal { from { opacity: 0; } }
+@keyframes loading { from { transform: scaleX(.25); opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { #loading::before { animation: none; } }
+#update-banner {
+  position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%;
+  transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px;
+  width: max-content; max-width: calc(100vw - 20px); padding: 6px 6px 6px 15px;
+  background: var(--surface); box-shadow: var(--shadow); color: var(--text);
+  border: 1px solid var(--border); border-radius: 14px; font-size: 13px;
+}
+#update-label::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px;
+  background: var(--accent); border-radius: 50%;
+}
+#open-latest { color: var(--accent); border-color: transparent; font-weight: 600; }
+#dismiss-update { color: var(--muted); }

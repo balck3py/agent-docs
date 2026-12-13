@@ -40,6 +40,9 @@ export default async function handler(req, res) {
       if (auth.isOwner) {
         headers["Set-Cookie"] = issueOwnerSessionCookie(req, process.env);
       }
+      if (!includeContent && query.check === "1") {
+        return sendJson(res, 200, { latest: doc.latest, createdAt: doc.createdAt }, headers);
+      }
       const visible = responseFor(auth, doc);
       if (readOnly) {
         visible.readOnly = true;

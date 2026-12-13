@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
-import { apiRequest } from "./client.mjs";
+import { authoringWarnings } from "../lib/authoring.mjs";
+import { apiRequest, authoringGuide } from "./client.mjs";
 
 const HELP = `agent-docs CLI (zero dependencies)
 
@@ -9,6 +10,10 @@ Environment:
   AGENT_DOCS_TOKEN  Scoped access token or administrator AI_TOKEN
 
 Commands:
+  guide
+      Print the shared Agent Docs authoring skill offline.
+  check <file|-> [--format html|md|svg]
+      Check common layout issues locally without uploading.
   push <file|-> --slug <slug> [--format html|md|svg] [--title <text>] [--note <text>] [--shared] [--update] [--base <num>]
       Create a new document (v1) or append a new version (--update).
       Use '-' as file path to read source from stdin.
@@ -77,6 +82,21 @@ async function main() {
     process.exit(0);
   }
 
+  if (cmd === "guide") {
+    process.stdout.write(authoringGuide());
+    return;
+  }
+  if (cmd === "check") {
+    const file = positional[1];
+    if (!file) throw new Error("Usage: check <file|-> [--format html|md|svg]");
+    const format = flags.format || file.match(/\.(svg|md)$/i)?.[1].toLowerCase() || "html";
+    if (!["html", "md", "svg"].includes(format)) throw new Error("Expected html, md or svg");
+    const content = file === "-" ? await readStdin() : await fs.readFile(file, "utf8");
+    if (!content.trim()) throw new Error("Empty document");
+    console.log(JSON.stringify({ format, warnings: authoringWarnings(content, format) }, null, 2));
+    return;
+  }
+
   const baseUrl = flags.url || process.env.AGENT_DOCS_URL;
   const token = flags.token || process.env.AGENT_DOCS_TOKEN;
   if (!baseUrl) throw new Error("AGENT_DOCS_URL (or --url) is required");
@@ -100,7 +120,7 @@ async function main() {
           ...(flags.note !== undefined ? { note: flags.note } : {}),
         },
       });
-      process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility, warnings: data.warnings }, null, 2)}\n`);
       return;
     }
 
@@ -115,7 +135,7 @@ async function main() {
         content,
       },
     });
-    process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility }, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility, warnings: data.warnings }, null, 2)}\n`);
     return;
   }
 

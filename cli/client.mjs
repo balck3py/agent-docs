@@ -1,3 +1,9 @@
+import { readFileSync } from "node:fs";
+
+export function authoringGuide() {
+  return readFileSync(new URL("../public/agent-docs/SKILL.md", import.meta.url), "utf8");
+}
+
 export async function apiRequest(baseUrl, token, path, { method = "GET", body } = {}) {
   // Older servers silently ignore unknown PATCH fields and grant full access.
   // Check the metadata contract before attempting any scoped link.

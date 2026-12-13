@@ -6,12 +6,10 @@
 <title>Team budget</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:light dark;--accent:#6940d5;--soft:#ede9fe;--muted:#5d5970;--line:#e1deeb;color:#1a142d;background:#fff}
-:root[data-theme=dark]{color-scheme:dark;--accent:#b99bff;--soft:#30274a;--muted:#b5b0c5;--line:#353244;color:#faf9ff;background:#13121e}
-:root[data-theme=light]{color-scheme:light}
-body{margin:0;display:grid;place-items:center;min-height:100vh;font:16px/1.5 system-ui,sans-serif}
-main{width:min(100%,580px);padding:clamp(16px,6vw,36px)}
-header,footer,label,.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+:root{--accent:#6940d5;--soft:#ede9fe;--muted:#5d5970;--line:#e1deeb;color:#1a142d}
+body{margin:0;overflow-wrap:anywhere;font:16px/1.5 system-ui,sans-serif}
+main{width:100%;min-width:0;padding:clamp(16px,6vw,36px)}
+header,footer,label,.row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 h1,p{margin:0}h1{font-size:clamp(18px,4.5vw,26px);letter-spacing:-.04em}
 p,small{color:var(--muted)}small,button{font-size:13px}
 strong,output{color:var(--accent);font-weight:650}
@@ -20,16 +18,6 @@ button:disabled{opacity:.45;cursor:default}
 button[aria-pressed=true],button:enabled:hover{color:var(--accent);background:var(--soft)}
 input,progress{accent-color:var(--accent);cursor:pointer}
 </style>
-<script>
- const theme=matchMedia('(prefers-color-scheme:dark)')
- function applyTheme(){document.documentElement.dataset.theme=theme.matches?'dark':'light'}
- applyTheme()
- if(parent===window)theme.onchange=applyTheme
- else addEventListener('message',event=>{
-   if(event.source===parent && ['light','dark'].includes(event.data))
-     document.documentElement.dataset.theme=event.data
- })
-</script>
 </head>
 <body><main>
  <style>

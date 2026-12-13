@@ -97,16 +97,21 @@ vercel --prod --yes
 
 Slug constraint: `^[a-z0-9]+(-[a-z0-9]+){0,9}$` (1–10 words, max 80 chars, `index` reserved). Max source payload: `2 MB`.
 
+### Agent authoring
+
+Use [SKILL.md](../public/agent-docs/SKILL.md) as the shared authoring guide. Fetch it at `GET /agent-docs/SKILL.md`, use MCP initialization instructions or run `node cli/agent-docs.mjs guide`. The offline `check <file>` command and create/update responses expose advisory `warnings` for common static layout issues. Warnings do not change snapshots or block publication.
+
 ### CLI (`cli/agent-docs.mjs`) & Local Dev
 
 ```bash
 npm test
 OWNER_TOKEN=dev-pass AI_TOKEN=dev-ai npm run dev
 
-node cli/agent-docs.mjs push ./doc.html --slug user-account --title "User Account" --note "v1"
-node cli/agent-docs.mjs push ./doc.html --slug user-account --update --note "v2"
+node cli/agent-docs.mjs push ./doc.html --slug user-account --title "User Account" --note "Describe the account flow"
+node cli/agent-docs.mjs pull user-account
+node cli/agent-docs.mjs push ./doc.html --slug user-account --update --base 1 --note "Add account recovery steps"
 node cli/agent-docs.mjs pull user-account --raw
-node cli/agent-docs.mjs share user-account --v 2      # This snapshot only
+node cli/agent-docs.mjs links user-account --create --v 2 --expires "$EXPIRES_AT"
 node cli/agent-docs.mjs restore user-account --v 1 --base 2
 node cli/agent-docs.mjs push ./plan.md --slug plan --format md
 node cli/agent-docs.mjs links plan --create --v 1 --label "Review" --expires "$EXPIRES_AT"
@@ -150,7 +155,8 @@ A reader can list and view matching documents and history. An editor can also cr
 ## 6. Reading, exports and application data
 
 - Agents publish revisions using the existing interfaces. The viewer loads the selected snapshot in an opaque sandbox. It starts in tab-filling mode with the toolbar hidden. Native fullscreen requires a button click and a supporting browser.
-- Layout controls use 50vw, 65vw, 75vw or 100vw for Narrow, Default, Wide and Fill respectively. The frame stays mounted when width changes.
+- Layout controls use 50vw, 65vw, 75vw or 100vw for Narrow, Default, Wide and Fill respectively. The frame stays mounted when width changes. Desktop defaults to Wide and phones to Fill. Local preferences store widths separately and remember toolbar visibility. Up to 100 local reading positions are keyed by slug, creation timestamp and revision.
+- A single GET returns metadata and source on first load. A visible tab checks `?meta=1&check=1` on focus, on becoming visible and every 90 seconds. The check returns only the authorized latest number and creation timestamp. Pinned guests skip checks. A new version is loaded only when requested.
 - The outer page owns vertical scrolling. A sticky sandbox keeps its viewport height for fixed controls and viewport-relative styles. The preview reports its content height and anchor jumps, and follows the host scroll position. Messages are limited to the current frame and revision. The script is added only to the transient preview.
 - HTML exports use the selected revision. For Markdown and SVG the download includes the HTML wrapper. The CLI can retrieve the original source. Downloaded files execute outside the preview sandbox when opened locally.
 - PDF uses the browser's **Save as PDF** print destination. A temporary frame loads the selected snapshot with scripts and modals allowed, without same-origin access. This lets the browser paginate the whole document without the toolbar. The page runs again for printing, so changes made only to interactive controls in the viewer will not persist. Page-specific print styles and browser support apply.

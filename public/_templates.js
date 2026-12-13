@@ -46,10 +46,6 @@ export function initTemplates(apiJson) {
     button.onclick = () => select(index);
     el("template-list").append(button);
   });
-  el("new-document").onclick = () => {
-    dialog.showModal();
-    select(0);
-  };
   el("template-form").onsubmit = async event => {
     event.preventDefault();
     if (submit.disabled) return;
@@ -64,5 +60,9 @@ export function initTemplates(apiJson) {
       error.textContent = err.message;
       submit.disabled = false;
     }
+  };
+  return () => {
+    dialog.showModal();
+    select(0);
   };
 }

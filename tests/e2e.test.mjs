@@ -8,7 +8,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { apiRequest } from "../cli/client.mjs";
+import { apiRequest, authoringGuide } from "../cli/client.mjs";
 import { startDevServer } from "../scripts/dev-server.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -63,6 +63,24 @@ describe("agent-docs end-to-end", () => {
     });
     return stdout;
   }
+
+  it("serves one authoring guide and supports offline CLI checks without credentials", async () => {
+    const skill = await fetch(server.url + "/agent-docs/SKILL.md");
+    assert.match(skill.headers.get("content-type"), /text\/markdown/);
+    assert.equal(await skill.text(), authoringGuide());
+    const offline = async (...args) => (await execFileAsync(process.execPath, [CLI_PATH, ...args], { env: {} })).stdout;
+    assert.equal(await offline("guide"), authoringGuide());
+    const source = path.join(tmpDir, "layout.html");
+    await fs.writeFile(source, '<body style="background: #fff; width: 700px"></body>');
+    const { warnings } = JSON.parse(await offline("check", source));
+    assert.equal(warnings.length, 3);
+    const created = JSON.parse(await runCli(["push", source, "--slug", "layout"]));
+    assert.deepEqual(created.warnings, warnings);
+    const doc = JSON.parse(await runCli(["pull", "layout"]));
+    assert.equal(doc.content, await fs.readFile(source, "utf8"));
+    assert.ok(!("warnings" in doc));
+    await runCli(["delete", "layout"]);
+  });
 
   it("enforces 401 on unauthenticated writes and bad owner login, and supports logout", async () => {
     assert.equal((await fetch(`${server.url}/api/docs`)).status, 401);
@@ -154,6 +172,7 @@ describe("agent-docs end-to-end", () => {
       await runCli(["push", v2File, "--slug", "user-account", "--update", "--note", "Add OAuth"])
     );
     assert.equal(updated.version, 2);
+    assert.match(updated.warnings[0], /viewport/);
     assert.equal(updated.url, `${server.url}/user-account.html`);
 
     const metaRes = await fetch(`${server.url}/api/docs/user-account?meta=1`, {
@@ -225,6 +244,10 @@ describe("agent-docs end-to-end", () => {
     assert.equal((await write(path, "PUT", { restoreVersion: 2, baseVersion: 2 })).status, 409);
     const visible = await (await guest("?")).json();
     assert.equal(visible.content, "final");
+    const check = "?meta=1&check=1";
+    assert.equal((await fetch(path + check)).status, 404);
+    assert.deepEqual(await (await guest(check)).json(), { latest: 2, createdAt: doc.createdAt });
+    assert.deepEqual(await (await fetch(path + check, { headers })).json(), { latest: 3, createdAt: doc.createdAt });
     assert.deepEqual(visible.versions.map(item => item.v), [2]);
     const snapshot = await guest("/v/2?");
     assert.equal(await snapshot.text(), "final");
@@ -274,11 +297,23 @@ describe("agent-docs end-to-end", () => {
     const slug = "mcp-test";
     try {
       const init = await rpc("initialize", { protocolVersion: "2025-06-18" });
+      assert.equal(init.result.instructions, authoringGuide());
       assert.equal(init.result.protocolVersion, "2025-06-18");
       child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-      assert.equal((await rpc("tools/list")).result.tools.length, 7);
-      assert.equal((await call("create_document", { slug, content: "first" })).visibility, "private");
+      const { tools } = (await rpc("tools/list")).result;
+      assert.equal(tools.length, 7);
+      for (const name of ["create_document", "update_document"]) {
+        assert.match(tools.find(t => t.name === name).inputSchema.properties.content.description, /Fill.*transparent/);
+      }
+      const created = await call("create_document", { slug, content: "first" });
+      assert.equal(created.visibility, "private");
+      assert.match(created.warnings[0], /viewport/);
       assert.ok((await call("list_documents", {})).some(doc => doc.id === slug));
+      process.env.DOCS_READ_ONLY = "1";
+      try {
+        const listed = await rpc("tools/call", { name: "list_documents", arguments: {} });
+        assert.match(listed.result.content[1].text, /read-only/);
+      } finally { delete process.env.DOCS_READ_ONLY; }
       const pin = await call("share_document", { slug, action: "pin", version: 1 });
       assert.ok(pin.shareUrl);
       const review = await call("share_document", { slug, action: "create", version: 1, label: "Client" });

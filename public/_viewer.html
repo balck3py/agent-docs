@@ -5,9 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Agent Docs Viewer</title>
+    <link rel="modulepreload" href="/_reading.js" />
+    <link rel="modulepreload" href="/_scroll.js" />
     <link rel="stylesheet" href="/_app.css" />
   </head>
   <body data-page="viewer" class="viewer-body">
+    <div id="loading" role="status">Loading document…</div>
     <header id="workbench" hidden>
       <div class="identity">
         <a id="dashboard" href="/" title="Dashboard" aria-label="Agent Docs dashboard">
@@ -119,6 +122,11 @@
       </div>
     </div>
 
+    <div id="update-banner" hidden>
+      <span role="status" id="update-label"></span>
+      <button id="open-latest" class="btn btn-sm">View latest</button>
+      <button id="dismiss-update" aria-label="Dismiss version update">✕</button>
+    </div>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     <script type="module" src="/_app.js"></script>
   </body>
