@@ -389,7 +389,7 @@ body {
   box-shadow: 0 1px 4px #1420421c, 0 0 0 1px #1729600a;
 }
 .actions { justify-self: end; gap: 8px; }
-.actions svg, #unfocus svg {
+.actions svg, #show-toolbar svg {
   display: block;
   width: 18px;
   height: 18px;
@@ -420,7 +420,7 @@ body {
 #download-menu button { display: flex; align-items: center; width: 100%; text-align: left; gap: 12px; }
 #download-menu svg { color: var(--accent); }
 #download-menu small { color: var(--muted); font-weight: 400; display: block; margin-top: 2px; }
-#unfocus {
+#show-toolbar {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
   right: max(14px, env(safe-area-inset-right));
@@ -433,7 +433,7 @@ body {
   opacity: .77;
   transition: opacity .15s;
 }
-#unfocus:hover, #unfocus:focus-visible { opacity: 1; }
+#show-toolbar:hover, #show-toolbar:focus-visible { opacity: 1; }
 #stage {
   --viewport: calc(100dvh - var(--toolbar));
   min-height: var(--viewport);

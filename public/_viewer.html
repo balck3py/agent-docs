@@ -60,13 +60,13 @@
         <button id="share" class="btn btn-primary" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></svg>Share
         </button>
-        <button id="focus" title="Full screen" aria-label="Full screen">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+        <button id="hide-toolbar" title="Hide toolbar" aria-label="Hide toolbar" aria-controls="workbench" aria-expanded="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 8h18m-12 8 3-3 3 3"/></svg>
         </button>
       </div>
     </header>
-    <button id="unfocus" class="btn" hidden title="Exit full screen · Show toolbar" aria-label="Exit full screen and show toolbar">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6"/></svg>
+    <button id="show-toolbar" class="btn" hidden title="Show toolbar" aria-label="Show toolbar" aria-controls="workbench" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 8h18m-12 5 3 3 3-3"/></svg>
     </button>
     <main id="stage" data-width="wide" hidden>
       <iframe id="doc-frame" class="doc-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Document content"></iframe>

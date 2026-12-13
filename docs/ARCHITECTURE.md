@@ -154,7 +154,7 @@ A reader can list and view matching documents and history. An editor can also cr
 
 ## 6. Reading, exports and application data
 
-- Agents publish revisions using the existing interfaces. The viewer loads the selected snapshot in an opaque sandbox. It starts in tab-filling mode with the toolbar hidden. Native fullscreen requires a button click and a supporting browser.
+- Agents publish revisions using the existing interfaces. The viewer loads the selected snapshot in an opaque sandbox. The toolbar starts hidden. The top-right panel buttons show or hide it without changing the browser window state.
 - Layout controls use 50vw, 65vw, 75vw or 100vw for Narrow, Default, Wide and Fill respectively. The frame stays mounted when width changes. Desktop defaults to Wide and phones to Fill. Local preferences store widths separately and remember toolbar visibility. Up to 100 local reading positions are keyed by slug, creation timestamp and revision.
 - A single GET returns metadata and source on first load. A visible tab checks `?meta=1&check=1` on focus, on becoming visible and every 90 seconds. The check returns only the authorized latest number and creation timestamp. Pinned guests skip checks. A new version is loaded only when requested.
 - The outer page owns vertical scrolling. A sticky sandbox keeps its viewport height for fixed controls and viewport-relative styles. The preview reports its content height and anchor jumps, and follows the host scroll position. Messages are limited to the current frame and revision. The script is added only to the transient preview.

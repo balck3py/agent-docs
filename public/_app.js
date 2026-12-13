@@ -394,34 +394,20 @@ async function initViewer() {
     if (!event.target.closest(".identity")) toggleHistory(false);
   });
 
-  // Browsers require a user gesture for native fullscreen. On first load
-  // fill the tab, then use the Fullscreen API on an explicit button click.
-  function immersive(on) {
+  function setToolbarHidden(hidden) {
     closeMenus();
-    el("workbench").hidden = on;
-    el("unfocus").hidden = !on;
+    el("workbench").hidden = hidden;
+    el("show-toolbar").hidden = !hidden;
   }
-  el("focus").onclick = async () => {
-    settings.remember(true);
-    immersive(true);
-    el("unfocus").focus();
-    if (document.fullscreenEnabled && !document.fullscreenElement) {
-      try { await document.documentElement.requestFullscreen(); }
-      catch { /* In-tab reading stays available on restricted browsers. */ }
-    }
-  };
-  el("unfocus").onclick = () => {
-    settings.remember(false);
-    immersive(false);
-    el("focus").focus();
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  };
-  document.addEventListener("fullscreenchange", () => {
-    if (!document.fullscreenElement) {
-      settings.remember(false);
-      immersive(false);
-    }
-  });
+  function toggleToolbar() {
+    const hidden = !el("workbench").hidden;
+    setToolbarHidden(hidden);
+    settings.rememberToolbarHidden(hidden);
+    el(hidden ? "show-toolbar" : "hide-toolbar").focus({ preventScroll: true });
+  }
+  el("hide-toolbar").onclick = toggleToolbar;
+  el("show-toolbar").onclick = toggleToolbar;
+
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
     if (!menu.hidden) {
@@ -430,7 +416,7 @@ async function initViewer() {
     } else if (!panel.hidden) {
       toggleHistory(false);
       el("history").focus();
-    } else if (!el("unfocus").hidden) el("unfocus").click();
+    } else if (!el("show-toolbar").hidden) toggleToolbar();
   });
 
   el("download-html").onclick = () => {
@@ -503,7 +489,7 @@ async function initViewer() {
       await openDocument(Number.isSafeInteger(requested) && requested > 0 ? requested : null);
       el("viewer-state").hidden = true;
       const manageLinks = meta.isOwner && location.hash === "#share";
-      immersive(!manageLinks && settings.immersive());
+      setToolbarHidden(!manageLinks && settings.toolbarHidden());
       if (manageLinks) {
         history.replaceState(null, "", location.pathname + location.search);
         el("share").click();

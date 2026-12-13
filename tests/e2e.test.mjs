@@ -149,6 +149,11 @@ describe("agent-docs end-to-end", () => {
     assert.match(viewerHtml, /data-width="wide" aria-pressed="true"/);
     assert.match(viewerHtml, /id="download-html"/);
     assert.match(viewerHtml, /id="download-pdf"/);
+    assert.match(viewerHtml, /id="show-toolbar"[^>]*aria-label="Show toolbar"/);
+    assert.match(viewerHtml, /id="hide-toolbar"[^>]*aria-label="Hide toolbar"/);
+    assert.doesNotMatch(viewerHtml, /full ?screen/i);
+    const viewerScript = await (await fetch(server.url + "/_app.js")).text();
+    assert.doesNotMatch(viewerScript, /requestFullscreen|exitFullscreen|fullscreenchange/i);
     assert.doesNotMatch(viewerHtml, /data-mode=|id="(?:edit|editor|devices|source|compare|draft)"/);
 
     // 3. Unauthenticated requests to private doc metadata and version snapshot both return 404

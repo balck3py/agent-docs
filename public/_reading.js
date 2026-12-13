@@ -25,8 +25,9 @@ export function readerSettings(setWidth) {
       write(widthKey(), width);
       setWidth(width);
     },
-    immersive: () => read("immersive") !== false,
-    remember: value => write("immersive", value),
+    // Preserve the existing preference across viewer upgrades.
+    toolbarHidden: () => read("immersive") !== false,
+    rememberToolbarHidden: value => write("immersive", value),
   };
 }
 
