@@ -37,7 +37,8 @@ sequenceDiagram
 | `OWNER_TOKEN` | Yes | — | Custom browser password used to sign in at `/` or unlock private documents. |
 | `AI_TOKEN` | Yes | — | Bearer token required for AI read/write requests to `/api/docs`. |
 | `GITHUB_REPO` | No | `VERCEL_GIT_REPO_OWNER/VERCEL_GIT_REPO_SLUG` | `owner/repo` storing `docs/`. Set to a dedicated private repo when code is a public fork. |
-| `GITHUB_DATA_BRANCH` | No | `data` | Target branch for document storage (`main` for a dedicated private data repo). |
+| `GITHUB_DATA_BRANCH` | No | `data` | Target branch for document storage. Check the actual branch name in the data repository. |
+| `DOCS_READ_ONLY` | No | Disabled | Set to `1` when previewing live data. The document API permits GET only, including for owners and agents. Existing links remain readable. |
 | `SESSION_SECRET` | No | HMAC-SHA256 derived | Signing secret for `HttpOnly` session cookies; auto-derived from `GITHUB_TOKEN` + `OWNER_TOKEN` if omitted. |
 | `DOC_ACCESS_JSON` | No | Disabled | Scoped grants for team members and agents. See below. |
 | `EDIT_API_URL`, `EDIT_API_KEY`, `EDIT_MODEL` | No | Disabled | Server-side HTTPS Chat Completions endpoint, key and model. |
@@ -149,7 +150,8 @@ A reader can list and view matching documents and history. An editor can also cr
 ## 6. Reading, exports and application data
 
 - Agents publish revisions using the existing interfaces. The viewer loads the selected snapshot in an opaque sandbox. It starts in tab-filling mode with the toolbar hidden. Native fullscreen requires a button click and a supporting browser.
-- Layout controls set a CSS width cap of 720, 960 or 1200 pixels, or fill the available width. The viewer changes only the frame width, keeping the document and its interactive state alive.
+- Layout controls use 50vw, 65vw, 75vw or 100vw for Narrow, Default, Wide and Fill respectively. The frame stays mounted when width changes.
+- The outer page owns vertical scrolling. A sticky sandbox keeps its viewport height for fixed controls and viewport-relative styles. The preview reports its content height and anchor jumps, and follows the host scroll position. Messages are limited to the current frame and revision. The script is added only to the transient preview.
 - HTML exports use the selected revision. For Markdown and SVG the download includes the HTML wrapper. The CLI can retrieve the original source. Downloaded files execute outside the preview sandbox when opened locally.
 - PDF uses the browser's **Save as PDF** print destination. A temporary frame loads the selected snapshot with scripts and modals allowed, without same-origin access. This lets the browser paginate the whole document without the toolbar. The page runs again for printing, so changes made only to interactive controls in the viewer will not persist. Page-specific print styles and browser support apply.
 - The optional owner suggestion API is independent of the viewer. No provider is contacted when viewing or downloading documents.

@@ -10,9 +10,12 @@ export function sharing({ dialog, endpoint, current, update, apiJson }) {
     list.replaceChildren();
     el("scope").options[0].textContent = "Only v" + active;
     const links = meta.links || [];
-    el("access-info").textContent = links.length
-      ? "Each link has its own scope. Revoking one leaves the others unchanged."
-      : "Private · Create a separate link for each review.";
+    form.hidden = !!meta.readOnly;
+    el("access-info").textContent = meta.readOnly
+      ? (links.length ? "Read only · You can copy existing links." : "Read only · This document has no share links.")
+      : links.length
+        ? "Each link has its own scope. Revoking one leaves the others unchanged."
+        : "Private · Create a separate link for each review.";
     for (const item of links) {
       const row = document.createElement("section");
       const title = document.createElement("strong");
@@ -47,9 +50,9 @@ export function sharing({ dialog, endpoint, current, update, apiJson }) {
             feedback.textContent = "Copy the selected link manually.";
           }
         });
-        button("Rotate", () => change({ action: "rotate", id: item.id }));
+        if (!meta.readOnly) button("Rotate", () => change({ action: "rotate", id: item.id }));
       }
-      button("Revoke", () => change({ action: "revoke", id: item.id }));
+      if (!meta.readOnly) button("Revoke", () => change({ action: "revoke", id: item.id }));
       row.append(actions);
       list.append(row);
     }

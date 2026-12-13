@@ -1,5 +1,5 @@
 import { suggest } from "../../lib/suggest.mjs";
-import { permitted, requireEdit, responseFor } from "../../lib/access.mjs";
+import { checkReadOnly, permitted, requireEdit, responseFor } from "../../lib/access.mjs";
 import { validateSlug } from "../../lib/doc-service.mjs";
 import { getAuthContext, issueOwnerSessionCookie } from "../../lib/auth.mjs";
 import { getOrigin, getQuery, HttpError, readJsonBody, sendError, sendJson } from "../../lib/http.mjs";
@@ -10,6 +10,7 @@ export default async function handler(req, res) {
     const query = getQuery(req);
     const id = validateSlug(query.id);
     const auth = getAuthContext(req, process.env);
+    const readOnly = checkReadOnly(req.method, process.env);
     const service = getDocService(process.env);
     const origin = getOrigin(req);
 
@@ -39,7 +40,12 @@ export default async function handler(req, res) {
       if (auth.isOwner) {
         headers["Set-Cookie"] = issueOwnerSessionCookie(req, process.env);
       }
-      return sendJson(res, 200, responseFor(auth, doc), headers);
+      const visible = responseFor(auth, doc);
+      if (readOnly) {
+        visible.readOnly = true;
+        visible.writable = false;
+      }
+      return sendJson(res, 200, visible, headers);
     }
 
     if (req.method === "PUT") {

@@ -322,11 +322,8 @@ body {
 .viewer-body {
   --accent: #6840df;
   --bg: #f5f5fa;
-  height: 100vh;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  --toolbar: 0px;
+  min-height: 100dvh;
 }
 .viewer-body button:not(.btn) {
   border: 0;
@@ -346,6 +343,8 @@ body {
   gap: 8px;
 }
 #workbench {
+  position: sticky;
+  top: 0;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   padding: 10px 16px;
@@ -435,15 +434,22 @@ body {
   transition: opacity .15s;
 }
 #unfocus:hover, #unfocus:focus-visible { opacity: 1; }
-#stage { min-height: 0; flex: 1; background: #f6f7fa; }
-#stage[data-width="narrow"] { --width: 720px; }
-#stage[data-width="default"] { --width: 960px; }
-#stage[data-width="wide"] { --width: 1200px; }
-#stage[data-width="fill"] { --width: 100%; }
+#stage {
+  --viewport: calc(100dvh - var(--toolbar));
+  min-height: var(--viewport);
+  height: var(--document-height, var(--viewport));
+  background: #f6f7fa;
+}
+#stage[data-width="narrow"] { --width: 50vw; }
+#stage[data-width="default"] { --width: 65vw; }
+#stage[data-width="wide"] { --width: 75vw; }
+#stage[data-width="fill"] { --width: 100vw; }
 .doc-frame {
   display: block;
+  position: sticky;
+  top: var(--toolbar);
   width: min(100%, var(--width));
-  height: 100%;
+  height: var(--viewport);
   margin: auto;
   border: 0;
   background: white;

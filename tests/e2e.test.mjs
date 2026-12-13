@@ -23,6 +23,7 @@ describe("agent-docs end-to-end", () => {
   before(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "agent-docs-e2e-"));
     savedEnv = {
+      DOCS_READ_ONLY: process.env.DOCS_READ_ONLY,
       DOC_ACCESS_JSON: process.env.DOC_ACCESS_JSON,
       GITHUB_TOKEN: process.env.GITHUB_TOKEN,
       GITHUB_REPO: process.env.GITHUB_REPO,
@@ -31,6 +32,7 @@ describe("agent-docs end-to-end", () => {
       OWNER_TOKEN: process.env.OWNER_TOKEN,
       SESSION_SECRET: process.env.SESSION_SECRET,
     };
+    delete process.env.DOCS_READ_ONLY;
     delete process.env.GITHUB_TOKEN;
     delete process.env.GITHUB_REPO;
     delete process.env.DOC_ACCESS_JSON;
@@ -318,6 +320,51 @@ describe("agent-docs end-to-end", () => {
     assert.deepEqual(await links("--revoke", link.id), { revoked: link.id });
     assert.deepEqual(await links(), []);
     await runCli(["delete", "plan"]);
+  });
+
+  it("permits reading published versions but blocks every document mutation on read-only deployments", async () => {
+    const base = server.url + "/api/docs";
+    const path = base + "/live-preview";
+    const admin = { Authorization: "Bearer e2e-ai-token" };
+    const content = "<h1>Live snapshot</h1>";
+    const created = await (await fetch(base, {
+      method: "POST", headers: admin,
+      body: JSON.stringify({ slug: "live-preview", visibility: "shared", content }),
+    })).json();
+    process.env.DOCS_READ_ONLY = "1";
+    try {
+      const login = await fetch(server.url + "/api/auth", {
+        method: "POST", body: JSON.stringify({ token: "e2e-owner-token" }),
+      });
+      const cookie = login.headers.get("set-cookie").split(";")[0];
+      for (const headers of [admin, { cookie }]) {
+        assert.equal((await (await fetch(base, { headers })).json()).readOnly, true);
+        const doc = await (await fetch(path, { headers })).json();
+        assert.equal(doc.readOnly, true);
+        assert.equal(doc.writable, false);
+        assert.equal(doc.content, content);
+        assert.equal((await (await fetch(path + "/v/1", { headers })).text()), content);
+        for (const [url, method, body] of [
+          [base, "POST", { slug: "other-preview", content }],
+          [path, "PUT", { content: "changed" }],
+          [path, "PUT", { restoreVersion: 1 }],
+          [path, "PATCH", { visibility: "private" }],
+          [path + "?state=1", "PUT", { revision: 0, data: 1 }],
+          [path, "DELETE"],
+        ]) {
+          const res = await fetch(url, { method, headers, body: JSON.stringify(body) });
+          assert.equal(res.status, 403);
+          assert.equal((await res.json()).error.code, "READ_ONLY");
+        }
+      }
+      const guest = await (await fetch(path + "?s=" + created.shareKey)).json();
+      assert.equal(guest.latest, 1);
+      assert.equal(guest.content, content);
+      assert.ok(!guest.links);
+    } finally {
+      delete process.env.DOCS_READ_ONLY;
+      await runCli(["delete", "live-preview"]);
+    }
   });
 
   it("filters scoped credentials across browser sessions, raw reads, editing, sharing and app data", async () => {

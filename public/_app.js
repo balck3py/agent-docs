@@ -1,3 +1,4 @@
+import { pageScroller } from "./_scroll.js";
 import { preview } from "./_formats.js";
 import { sharing } from "./_links.js";
 import { connectData } from "./_data.js";
@@ -73,11 +74,13 @@ async function initDashboard() {
   const logoutBtn = document.getElementById("logout-btn");
 
   let allDocs = [];
-  let role;
+  let role, readOnly;
   initTemplates(apiJson);
 
   async function refreshDocs() {
     const data = await apiJson("/api/docs");
+    readOnly = data.readOnly;
+    document.getElementById("new-document").hidden = readOnly || role === "reader";
     allDocs = data.docs || [];
     renderList();
   }
@@ -91,7 +94,7 @@ async function initDashboard() {
       ? allDocs.filter((d) => d.id.toLowerCase().includes(q) || (d.title || "").toLowerCase().includes(q))
       : allDocs;
 
-    countEl.textContent = `${filtered.length} document${filtered.length === 1 ? "" : "s"}`;
+    countEl.textContent = `${filtered.length} document${filtered.length === 1 ? "" : "s"}${readOnly ? " · Read only" : ""}`;
     listEl.replaceChildren();
     emptyEl.hidden = filtered.length > 0;
 
@@ -132,7 +135,7 @@ async function initDashboard() {
       const actions = document.createElement("div");
       actions.className = "doc-actions";
 
-      if (role !== "owner") {
+      if (role !== "owner" || readOnly) {
         row.append(info);
         listEl.append(row);
         continue;
@@ -185,7 +188,6 @@ async function initDashboard() {
     const auth = await apiJson("/api/auth");
     if (auth.authenticated) {
       role = auth.role;
-      document.getElementById("new-document").hidden = role === "reader";
       loginCard.hidden = true;
       docsSection.hidden = false;
       controls.hidden = false;
@@ -240,6 +242,7 @@ async function initViewer() {
   const query = key ? "?s=" + encodeURIComponent(key) : "";
   const frame = el("doc-frame"), panel = el("history-panel"), dialog = el("sharing");
   const menu = el("download-menu");
+  const display = pageScroller(frame, el("workbench"));
   let meta, active, html, loadId = 0;
   const cache = new Map();
 
@@ -317,7 +320,7 @@ async function initViewer() {
     history.replaceState(null, "", url);
     renderHistory();
     // Never parse document HTML on the host origin.
-    frame.srcdoc = preview(html, meta.format);
+    display(preview(html, meta.format));
     resetData();
     el("data-bar").hidden = !meta.writable || active !== meta.latest || meta.format !== "html" || !html.includes("data-agent-state");
     el("stage").hidden = false;
