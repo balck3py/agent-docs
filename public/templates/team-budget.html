@@ -30,7 +30,7 @@ input,progress{accent-color:var(--accent);cursor:pointer}
  <label for="count">Team size <strong><span id="seats">12</span> seats</strong></label>
  <input id="count" type="range" min="2" max="100" value="12">
  <div class="row"><button aria-pressed="true">Monthly</button><button aria-pressed="false">Annual · Save 20%</button></div>
- <footer><div><small id="period">Monthly cost</small><output for="count" aria-labelledby="period"></output></div><small><b id="rate"></b> per seat / month</small></footer>
+ <footer><div><small id="period">Monthly cost</small><output for="count" aria-labelledby="period">$240</output></div><small><b id="rate">$20</b> per seat / month</small></footer>
  <script>
  const count=document.querySelector('#count'),buttons=document.querySelectorAll('button')
  let annual=false

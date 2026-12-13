@@ -19,6 +19,7 @@ export function initTemplates(apiJson) {
     const [file, title] = templates[index];
     format = file.split(".").pop();
     submit.disabled = true;
+    el("template-download").href = "/templates/" + file;
     error.textContent = "";
     previewFrame.removeAttribute("srcdoc");
     el("template-title").value = title;
@@ -61,8 +62,13 @@ export function initTemplates(apiJson) {
       submit.disabled = false;
     }
   };
-  return () => {
+  const intro = el("template-intro").textContent;
+  return (file, canCreate) => {
+    el("templates-title").textContent = canCreate ? "Start a document" : "Templates";
+    el("template-intro").textContent = canCreate ? intro : "Preview or download a template to use with your agent.";
+    el("template-form").hidden = !canCreate;
+    el("template-download").hidden = canCreate;
     dialog.showModal();
-    select(0);
+    select(Math.max(0, templates.findIndex(([path]) => path === file)));
   };
 }

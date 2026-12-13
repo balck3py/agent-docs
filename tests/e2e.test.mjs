@@ -228,6 +228,28 @@ describe("agent-docs end-to-end", () => {
     assert.equal(listAfter.docs.length, 0);
   });
 
+  it("renames library entries without changing the URL, snapshot or a pinned title", async () => {
+    const request = (path, method = "GET", body) => apiRequest(server.url, "e2e-ai-token", "/api/docs" + path, { method, body });
+    const base = await request("", "POST", { slug: "library", title: "First", format: "md", content: "# Draft" });
+    const shared = await request("/library", "PATCH", { link: { action: "create", version: 1 } });
+    const link = shared.links[0].url;
+    const renamed = await request("/library", "PATCH", { title: "New title" });
+    assert.equal(renamed.url, base.url);
+    assert.equal(renamed.latest, 1);
+    assert.equal(renamed.links[0].url, link);
+    const { docs } = await request("");
+    const item = docs.find(d => d.id === "library");
+    assert.equal(item.title, "New title");
+    assert.equal(item.format, "md");
+    assert.equal(item.linkCount, 1);
+    assert.equal(item.visibility, "shared");
+    assert.ok(!("links" in item || "content" in item));
+    const guest = await (await fetch(server.url + "/api/docs/library" + new URL(link).search)).json();
+    assert.equal(guest.title, "First");
+    assert.equal(guest.content, "# Draft");
+    await request("/library", "DELETE");
+  });
+
   it("pins guest JSON and raw reads, restores as a new revision, and revokes via CLI", async () => {
     const path = server.url + "/api/docs/review";
     const headers = { Authorization: "Bearer e2e-ai-token", "Content-Type": "application/json" };

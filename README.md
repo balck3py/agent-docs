@@ -53,6 +53,8 @@ In the browser, open your deployed URL (or `/<slug>.html`) and enter your `OWNER
 
 ## 4. Artifact workbench
 
+After sign-in, browse the library in grid or list view. Press `/` to search titles or slugs and filter by format or sharing status. **Copy link** keeps access unchanged. Use **Share** to grant access. Thumbnails skip document scripts. Open the document for the full interactive version.
+
 Publish revisions through your agent using MCP, the CLI or the REST API. The viewer starts with the toolbar hidden at **Wide** on desktop and **Fill** on phones. It remembers the toolbar, width preferences and each revision’s reading position locally. New revisions appear as optional updates. Use the top-right panel icon to show or hide the toolbar. The title menu contains version history, restore and private copy actions. Switch between Narrow, Default, Wide and Fill without reloading the document.
 
 **Download** saves the selected revision as HTML or opens the browser print dialog for PDF. Choose **Save as PDF** in the dialog. Markdown and SVG downloads are wrapped in viewable HTML. Use `pull --raw` for the original source.
