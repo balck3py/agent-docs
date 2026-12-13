@@ -44,7 +44,7 @@ Send the following setup prompt to your agent once. Each deployment includes the
 Connect my Agent Docs service using AGENT_DOCS_URL and AGENT_DOCS_TOKEN from the local environment. Help me configure missing variables locally. Keep secrets out of chat and persistent rules.
 Read and follow the Agent Docs SKILL.md from MCP initialization, public/agent-docs/SKILL.md in the repository or /agent-docs/SKILL.md on my deployment. Register it as a skill or save a project rule to load it before Agent Docs tasks in future sessions. Tell me if persistence is unavailable.
 Verify read access with list_documents or GET /api/docs using bearer authentication. Report any read-only restrictions. Do not publish a test document.
-When I request delivery through Agent Docs, author for Fill with 100% fluid width, transparent page background and natural scrolling. Check narrow and wide layouts before publishing. Create private documents by default. Read the latest source before updates, preserve the URL and send baseVersion and a short change note. Return the URL, version and any layout warnings. Share only on request, defaulting to the selected revision for seven days.
+When I request delivery through Agent Docs, author for Fill with 100% fluid width, transparent page background and natural scrolling. For new HTML include <meta name="agent-docs-theme" content="adaptive"> in the head and use --ad-* colors. Use original for fixed palettes and preserve existing designs on update. Check both themes at narrow and wide widths before publishing. Create private documents by default. Read the latest source before updates, preserve the URL and send baseVersion and a short change note. Return the URL, version and any layout warnings. Share only on request, defaulting to the selected revision for seven days.
 ```
 
 Run `node cli/agent-docs.mjs check report.html` in the repository before uploading. It needs no credentials. Write responses include advisory `warnings` and preserve the original source.
@@ -57,7 +57,9 @@ After sign-in, browse the library in grid or list view. Press `/` to search titl
 
 Publish revisions through your agent using MCP, the CLI or the REST API. The viewer starts with the toolbar hidden at **Wide** on desktop and **Fill** on phones. It remembers the toolbar, width preferences and each revision’s reading position locally. New revisions appear as optional updates. Use the top-right panel icon to show or hide the toolbar. The title menu contains version history, restore and private copy actions. Switch between Narrow, Default, Wide and Fill without reloading the document.
 
-**Download** saves the selected revision as HTML or opens the browser print dialog for PDF. Choose **Save as PDF** in the dialog. Markdown and SVG downloads are wrapped in viewable HTML. Use `pull --raw` for the original source.
+**Appearance** follows the system by default. Choose System, Light or Dark at the top right of sign-in or the library, or in the viewer’s title menu. The choice syncs across tabs in this browser without resetting reading position or interactions. Markdown adapts automatically. HTML opts in with `adaptive` and SVG with a dark color scheme media query. Legacy HTML, `original` documents and fixed SVG artwork keep a white canvas.
+
+**Download** saves the selected revision as HTML or opens the browser print dialog for PDF. Choose **Save as PDF** in the dialog. Markdown and SVG downloads are wrapped in viewable HTML. Adaptive HTML downloads follow the local system and adaptive PDFs use light colors. Use `pull --raw` for the original source.
 
 **Check the scope before sharing.** The viewer defaults to one snapshot for seven days. Create independent links for different reviewers, then rotate or revoke each separately. Whole-document links include past and future revisions. Existing links keep their original scope.
 
