@@ -28,6 +28,7 @@
       </div>
       <div class="modes" role="group" aria-label="View">
         <button data-mode="preview" aria-pressed="true">Preview</button>
+        <button id="edit" hidden>Edit</button>
         <button data-mode="source" aria-pressed="false">Source</button>
         <button data-mode="compare" aria-pressed="false" hidden>Compare</button>
       </div>
@@ -56,6 +57,11 @@
     <button id="unfocus" class="btn" hidden>Show toolbar</button>
     <main id="stage" hidden>
       <iframe id="doc-frame" class="doc-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Document content"></iframe>
+      <section id="data-bar" hidden>
+        <span id="data-status" role="status">Shared with editors of this document</span>
+        <button id="load-data" class="btn btn-sm">Load data</button>
+        <button id="save-data" class="btn btn-sm">Save data</button>
+      </section>
       <section id="code-view" hidden>
         <div class="code-head">
           <label id="compare-controls" hidden>Compare <select id="baseline" aria-label="Compare from"></select> → </label>
@@ -65,6 +71,43 @@
         <pre id="source" tabindex="0"></pre>
       </section>
     </main>
+    <dialog id="editor" aria-labelledby="editor-title">
+      <div class="edit-head">
+        <strong id="editor-title">Edit draft</strong>
+        <span id="draft-status" role="status"></span>
+        <button id="review-draft" class="btn">Review changes</button>
+        <button id="close-editor" class="btn">Close</button>
+      </div>
+      <div class="edit-grid">
+        <div class="edit-input">
+          <textarea id="draft" aria-label="Document source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+          <details id="assistant" hidden>
+            <summary>Suggest an edit with AI</summary>
+            <p id="provider-info"></p>
+            <textarea id="instruction" rows="2" maxlength="4000" aria-label="Edit instructions" placeholder="What should change?"></textarea>
+            <button id="suggest" class="btn">Send and suggest</button>
+            <button id="undo-ai" class="btn" hidden>Undo suggestion</button>
+          </details>
+        </div>
+        <iframe id="live" title="Draft preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+      </div>
+      <p id="edit-message" role="status"></p>
+      <div class="edit-foot">
+        <button id="discard" class="btn btn-danger">Discard</button>
+        <button id="draft-copy" class="btn">Save as copy</button>
+        <input class="input" id="note" placeholder="What changed?" aria-label="Version note" maxlength="300">
+        <button id="publish" class="btn btn-primary">Publish</button>
+      </div>
+    </dialog>
+    <dialog id="review" aria-labelledby="review-title">
+      <div class="edit-head">
+        <strong id="review-title"></strong>
+        <span id="review-detail"></span>
+        <button id="close-review" class="btn">Back</button>
+        <button id="apply-ai" class="btn btn-primary" hidden>Apply to draft</button>
+      </div>
+      <pre id="review-source" tabindex="0"></pre>
+    </dialog>
     <dialog id="remix" aria-labelledby="remix-title">
       <form method="dialog"><button class="btn btn-ghost" aria-label="Close">✕</button></form>
       <h2 id="remix-title">Create private copy</h2>
@@ -73,7 +116,7 @@
         <label for="new-title">Title</label>
         <input class="input" id="new-title" maxlength="160" required>
         <label for="new-slug">New document slug</label>
-        <input class="input" id="new-slug" pattern="[a-z0-9]+(\-[a-z0-9]+){0,9}" maxlength="80" placeholder="my-new-draft" required>
+        <input class="input" id="new-slug" pattern="[a-z0-9]+(-[a-z0-9]+){0,9}" maxlength="80" placeholder="my-new-draft" required>
         <p class="muted">Use 1–10 lowercase words separated by hyphens.</p>
         <button id="create-copy" class="btn btn-primary">Create and open</button>
         <p id="copy-error" role="alert" class="error-text"></p>
@@ -83,21 +126,25 @@
       <form method="dialog"><button class="btn btn-ghost" aria-label="Close">✕</button></form>
       <h2 id="sharing-title">Share document</h2>
       <p class="muted" id="access-info"></p>
-      <div id="current-link" hidden>
-        <input id="share-url" class="input" readonly aria-label="Current share link">
-        <div class="link-actions">
-          <button id="copy-link" class="btn">Copy link</button>
-          <button id="rotate" class="btn btn-ghost">Rotate</button>
-          <button id="revoke" class="btn btn-ghost btn-danger">Revoke</button>
-        </div>
-      </div>
-      <label for="scope">Link access</label>
-      <select id="scope" class="input">
-        <option value="single"></option>
-        <option value="all">All versions, including future updates</option>
-      </select>
-      <p id="scope-info" class="muted"></p>
-      <button id="apply-share" class="btn btn-primary"></button>
+      <div id="links"></div>
+      <form id="create-link">
+        <fieldset>
+          <legend>New link</legend>
+          <label for="link-label">Label</label>
+          <input id="link-label" class="input" maxlength="64" placeholder="e.g. Client review">
+          <div class="scope-grid">
+            <label>Access<select id="scope" class="input">
+              <option value="single"></option><option value="all">All versions</option>
+            </select></label>
+            <label>Expires<select id="lifetime" class="input">
+              <option value="24">In 24 hours</option><option value="168" selected>In 7 days</option>
+              <option value="720">In 30 days</option><option value="0">Never</option>
+            </select></label>
+          </div>
+          <p id="scope-info" class="muted"></p>
+          <button id="apply-share" class="btn btn-primary">Create link</button>
+        </fieldset>
+      </form>
       <p id="feedback" role="status"></p>
     </dialog>
     <div id="viewer-state" class="viewer-state" hidden>
@@ -105,7 +152,7 @@
         <h1 id="state-heading">Document Unavailable</h1>
         <p id="state-message" class="muted"></p>
         <form id="viewer-login-form" class="stack" hidden>
-          <input id="viewer-owner-token" class="input" type="password" autocomplete="current-password" placeholder="Owner password (OWNER_TOKEN)" required />
+          <input id="viewer-owner-token" class="input" type="password" autocomplete="current-password" placeholder="Owner or team access token" required />
           <button class="btn btn-primary" type="submit">Unlock &amp; View</button>
           <p id="viewer-login-error" class="error-text" hidden></p>
         </form>

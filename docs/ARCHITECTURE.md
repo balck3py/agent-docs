@@ -14,7 +14,7 @@ sequenceDiagram
     V-->>AI: Return https://<host>/<slug>.html
 
     B->>V: GET /<slug>.html
-    V->>V: Verify owner HttpOnly cookie or ?s=shareKey (else 404)
+    V->>V: Check access to the requested document and version
     V->>GH: Read meta.json (no-store) + vN.html (immutable)
     V-->>B: Render inside sandbox="allow-scripts" iframe
 ```
@@ -23,7 +23,7 @@ sequenceDiagram
 - **Public Fork vs. Private Storage**: Because forks of public GitHub repositories remain public, private or enterprise documents should be stored in a separate **Private** GitHub repository (`GITHUB_REPO=<owner>/agent-docs-data`, `GITHUB_DATA_BRANCH=main`).
 - **XSS & Origin Isolation**:
   - Viewer shell (`public/_viewer.html`) renders HTML inside `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer">` without `allow-same-origin`.
-  - Raw snapshot endpoint (`GET /api/docs/:id/v/:num`) responds with `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, and `Cache-Control: private, max-age=31536000, immutable` for owner reads. Requests with a share key use `private, no-store`.
+  - Raw snapshot endpoint (`GET /api/docs/:id/v/:num`) responds with `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, and `Cache-Control: private, max-age=31536000, immutable` for owner reads. Requests with a share key or scoped credentials use `private, no-store`.
   - Metadata endpoint (`GET /api/docs/:id?meta=1`) responds with `Cache-Control: no-store` so page refreshes reflect updates immediately.
 - **Write Ordering**: Snapshots (`docs/<slug>/vN.html`) are committed before `docs/<slug>/meta.json`, followed by `docs/_index.json` with `409` optimistic-lock retry.
 
@@ -39,6 +39,8 @@ sequenceDiagram
 | `GITHUB_REPO` | No | `VERCEL_GIT_REPO_OWNER/VERCEL_GIT_REPO_SLUG` | `owner/repo` storing `docs/`. Set to a dedicated private repo when code is a public fork. |
 | `GITHUB_DATA_BRANCH` | No | `data` | Target branch for document storage (`main` for a dedicated private data repo). |
 | `SESSION_SECRET` | No | HMAC-SHA256 derived | Signing secret for `HttpOnly` session cookies; auto-derived from `GITHUB_TOKEN` + `OWNER_TOKEN` if omitted. |
+| `DOC_ACCESS_JSON` | No | Disabled | Scoped grants for team members and agents. See below. |
+| `EDIT_API_URL`, `EDIT_API_KEY`, `EDIT_MODEL` | No | Disabled | Server-side HTTPS Chat Completions endpoint, key and model. |
 
 ### Single-Repo Orphan `data` Branch Initialization (Alternative to Separate Data Repo)
 
@@ -80,16 +82,19 @@ vercel --prod --yes
 
 | Method & Path | Auth | Description |
 | :--- | :--- | :--- |
-| `POST /api/auth` | Public (`{ token }`) | Verify `OWNER_TOKEN` and set `HttpOnly` session cookie |
+| `POST /api/auth` | Public (`{ token }`) | Verify owner or member token and set `HttpOnly` session cookie |
 | `DELETE /api/auth` | Public | Clear session cookie |
-| `GET /api/docs` | `Bearer AI_TOKEN` or Cookie | List document summaries from `docs/_index.json` |
-| `POST /api/docs` | `Bearer AI_TOKEN` or Cookie | Create `v1` (`{ slug, title, content, format?: "html", note?, visibility?: "private"\|"shared" }`) |
-| `GET /api/docs/:slug[?v=N]` | Auth or `?s=<shareKey>` | Read metadata + HTML (`?meta=1` returns metadata only) |
-| `PUT /api/docs/:slug` | `Bearer AI_TOKEN` or Cookie | Append `v(N+1)` with `{ content, title?, note?, baseVersion? }` or `{ restoreVersion, baseVersion? }` |
-| `PATCH /api/docs/:slug` | `Bearer AI_TOKEN` or Cookie | Update `{ shareVersion: N or null }`, `{ visibility: "private"\|"shared" }`, `{ rotateShareKey: true }`, or `{ title }` |
-| `DELETE /api/docs/:slug` | `Bearer AI_TOKEN` or Cookie | Delete active document files and index entry |
+| `GET /api/docs` | Admin or member | List document summaries from `docs/_index.json` |
+| `POST /api/docs` | Admin or editor | Create `v1` (`{ slug, title, content, format?: "html" or "md" or "svg", note?, visibility?: "private"\|"shared" }`) |
+| `GET /api/docs/:slug[?v=N]` | Auth or `?s=<shareKey>` | Read metadata + source (`?meta=1` returns metadata only) |
+| `PUT /api/docs/:slug` | Admin or editor | Append `v(N+1)` with `{ content, title?, note?, baseVersion? }` or `{ restoreVersion, baseVersion? }` |
+| `PATCH /api/docs/:slug` | Admin | Update `{ shareVersion: N or null }`, `{ visibility: "private"\|"shared" }`, `{ rotateShareKey: true }`, or `{ title }` |
+| `DELETE /api/docs/:slug` | Admin | Delete active document files and index entry |
+| `GET /api/docs/:slug/v/:num` | Auth or valid share | Plain text source subject to the same version checks |
+| `GET / PUT /api/docs/:slug?state=1` | Admin or editor | Read or replace application data using `{revision, data}` |
+| `POST /api/docs/:slug?suggest=1` | Owner session | Propose changes with `{instruction, content, format}` and the `X-Agent-Docs: edit` header |
 
-Slug constraint: `^[a-z0-9]+(-[a-z0-9]+){0,9}$` (1–10 words, max 80 chars, `index` reserved). Max HTML payload: `2 MB`.
+Slug constraint: `^[a-z0-9]+(-[a-z0-9]+){0,9}$` (1–10 words, max 80 chars, `index` reserved). Max source payload: `2 MB`.
 
 ### CLI (`cli/agent-docs.mjs`) & Local Dev
 
@@ -102,7 +107,12 @@ node cli/agent-docs.mjs push ./doc.html --slug user-account --update --note "v2"
 node cli/agent-docs.mjs pull user-account --raw
 node cli/agent-docs.mjs share user-account --v 2      # This snapshot only
 node cli/agent-docs.mjs restore user-account --v 1 --base 2
-node cli/agent-docs.mjs share user-account --revoke
+node cli/agent-docs.mjs push ./plan.md --slug plan --format md
+node cli/agent-docs.mjs links plan --create --v 1 --label "Review" --expires "$EXPIRES_AT"
+node cli/agent-docs.mjs links plan                    # Lists all URLs. Keep output private.
+node cli/agent-docs.mjs links plan --rotate "$LINK_ID"
+node cli/agent-docs.mjs links plan --revoke "$LINK_ID"
+node cli/agent-docs.mjs share user-account --revoke    # Revokes ALL links for user-account
 node cli/agent-docs.mjs list
 node cli/agent-docs.mjs delete user-account
 ```
@@ -112,7 +122,34 @@ node cli/agent-docs.mjs delete user-account
 Deploy the new API before updating clients. Older servers ignore unknown fields. Revoke pinned links before downgrading to a version that only understands whole-document sharing.
 
 - PATCH a document with `{"visibility":"shared","shareVersion":2}` for a snapshot link. Use explicit `null` for all revisions, including future changes. Omitting the field preserves an existing scope. For a new link, omission retains legacy full-history behavior. POST accepts a pin to version 1 on shared creation.
-- Only one link is active per document. Changing scope rotates the key. Rotating a private document returns 409. Making it private clears its grant. Existing links with no scope remain full-history links.
+- The legacy share fields refer to the default link. Changing its scope rotates that key. A private visibility PATCH revokes **all** links. To grant separate access, PATCH `{"link":{"action":"create","version":2,"label":"Review","expiresAt":"2099-01-01T00:00:00Z"}}`. Pass an explicit null version for all history. Omitting expiresAt creates a permanent link. The browser defaults to seven days. Use a future ISO timestamp for EXPIRES_AT in the CLI. Each document can retain 50 links including expired entries.
+- The admin response includes `links`. The new link is the final entry. Forward only its URL. PATCH `{"link":{"action":"revoke","id":"<link id>"}}` to remove it or use `rotate` to change its key without changing its scope or expiry. Expired and revoked links return 404. A saved copy remains accessible to its recipient.
 - The server restricts guest metadata, JSON content and raw reads to the pinned snapshot. The URL's v parameter selects a revision within that permission. For a pin, latest refers to the authorized snapshot. Authenticated owners retain full access.
 - PUT with `{"restoreVersion":1,"baseVersion":2}` copies v1 into v3, retaining the document's current title and visibility. An outdated base returns 409. Re-read before submitting new work. A filename collision uses a unique candidate instead of overwriting existing HTML. The metadata SHA determines the winning revision. Interrupted writes can leave unreferenced candidates.
 - The local MCP server runs as `node cli/mcp.mjs` using the CLI environment variables. Register it as a stdio server using an absolute script path. It supports listing, creation, reading, history, updates, restore and explicit sharing. Updates and restores require baseVersion. Share keys are omitted from ordinary MCP results. See [workbench design and MCP configuration](ARTIFACT-WORKBENCH.md).
+
+## 5. Scoped access
+
+The owner session and legacy AI_TOKEN are administrators. Give each additional agent or user a unique, high-entropy random token. Keep the raw token in their password manager or MCP client environment. To derive a digest locally without placing the token on the command line, run the following in Bash.
+
+```bash
+read -rs -p 'Access token: ' token
+printf '%s' "$token" | openssl dgst -sha256
+unset token
+```
+
+Set DOC_ACCESS_JSON to an array of grants using the 64 lowercase hexadecimal digits of each digest.
+
+```json
+[{"sha256":"<digest>","role":"editor","documents":["design-*","roadmap"]}]
+```
+
+A reader can list and view matching documents and history. An editor can also create private documents with matching slugs, append revisions, restore versions and access shared app data. Only administrators manage sharing or deletion. A prefix includes the hyphen, so design-* matches design-plan but excludes designer. Grants apply to future documents with matching slugs. Invalid entries grant no access. Use a bearer token or sign in with the same token for a 12-hour session. Removing the grant invalidates both on subsequent requests once configuration is deployed.
+
+## 6. Drafts, previews and application data
+
+- Browser drafts are plaintext in localStorage keyed by account, document creation time, slug and version. They survive sign-out. Discard drafts on shared computers. Publishing appends a version with a baseVersion guard. Reopen the original revision to recover an older draft.
+- The optional AI endpoint sends only the supplied draft (up to 128 KiB) and instruction (up to 4,000 characters) with the system prompt and configured model. The owner reviews the text diff before applying it. Publishing is a separate action. HTML preview scripts run in an opaque sandbox and can still make network requests. Review untrusted content before using it with private data.
+- Each document keeps its original format and viewer URL. Markdown supports headings, lists, quotes, code, bold and HTTP(S) links. Raw HTML stays literal. SVG previews use an image data URL. The downloaded file contains the original source. After modifying templates run `node scripts/template-csp.mjs` to refresh the dashboard script hashes. The test suite checks for drift.
+- The latest HTML snapshot can opt in via `data-agent-state` as in [the checklist](../public/templates/launch-checklist.html). On **Save data** the host sends `agent-docs:save` and expects JSON-compatible data on the transferred port. On **Load data** the host sends `agent-docs:load` with the saved data. The host ignores unsolicited storage requests. Only load data into trusted apps.
+- The state file is shared by authorized editors, separate from snapshot history and limited to 64 KiB including the revision envelope. A stale revision returns 409. Restoring source does not restore app data. Private copies start empty. Git history retains earlier writes, including deleted files and past links. Use private storage and avoid secrets or high-frequency writes.

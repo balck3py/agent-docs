@@ -1,3 +1,9 @@
+import { showDiff } from "./_diff.js";
+import { preview } from "./_formats.js";
+import { sharing } from "./_links.js";
+import { initEditor, connectData, hasDraft } from "./_editor.js";
+import { initTemplates } from "./_templates.js";
+
 const pageType = document.body?.dataset?.page;
 let toastTimer = null;
 
@@ -76,6 +82,8 @@ async function initDashboard() {
   const logoutBtn = document.getElementById("logout-btn");
 
   let allDocs = [];
+  let role;
+  initTemplates(apiJson);
 
   async function refreshDocs() {
     const data = await apiJson("/api/docs");
@@ -115,6 +123,7 @@ async function initDashboard() {
       badge.className = `badge ${doc.visibility === "shared" ? "badge-shared" : "badge-private"}`;
       badge.textContent = doc.visibility === "shared" ? (doc.shareVersion ? `Shared · v${doc.shareVersion}` : "Shared · All") : "Private";
 
+      if (doc.linkCount) badge.textContent = "Shared · " + doc.linkCount;
       titleLine.append(link, badge);
 
       const sub = document.createElement("div");
@@ -132,54 +141,26 @@ async function initDashboard() {
       const actions = document.createElement("div");
       actions.className = "doc-actions";
 
-      const toggleBtn = document.createElement("button");
-      toggleBtn.className = "btn btn-sm";
-      toggleBtn.type = "button";
-      toggleBtn.textContent = doc.visibility === "shared" ? "Make Private" : "Share";
-      toggleBtn.addEventListener("click", () =>
-        withBusy(toggleBtn, async () => {
-          if (doc.visibility !== "shared") {
-            location.assign(link.href + "#share");
-            return;
-          }
-
-          await apiJson(`/api/docs/${encodeURIComponent(doc.id)}`, {
-            method: "PATCH",
-            body: JSON.stringify({ visibility: "private" }),
-          });
-          showToast("Set to private (share links revoked)");
-          await refreshDocs();
-        })
-      );
-
-      actions.append(toggleBtn);
-
+      if (role !== "owner") {
+        row.append(info);
+        listEl.append(row);
+        continue;
+      }
+      const manage = document.createElement("a");
+      manage.className = "btn btn-sm";
+      manage.href = link.href + "#share";
+      manage.textContent = doc.visibility === "shared" ? "Manage links" : "Share";
+      actions.append(manage);
       if (doc.visibility === "shared") {
-        const copyShareBtn = document.createElement("button");
-        copyShareBtn.className = "btn btn-sm btn-ghost";
-        copyShareBtn.type = "button";
-        copyShareBtn.textContent = "Copy Share";
-        copyShareBtn.addEventListener("click", () =>
-          withBusy(copyShareBtn, async () => {
-            const meta = await apiJson(`/api/docs/${encodeURIComponent(doc.id)}?meta=1`);
-            if (meta.shareUrl) await copyText(meta.shareUrl, "Share link copied");
-          })
-        );
-
-        const rotateBtn = document.createElement("button");
-        rotateBtn.className = "btn btn-sm btn-ghost";
-        rotateBtn.type = "button";
-        rotateBtn.textContent = "Rotate";
-        rotateBtn.addEventListener("click", () =>
-          withBusy(rotateBtn, async () => {
-            const updated = await apiJson(`/api/docs/${encodeURIComponent(doc.id)}`, {
-              method: "PATCH",
-              body: JSON.stringify({ rotateShareKey: true }),
-            });
-            if (updated.shareUrl) await copyText(updated.shareUrl, "New share link copied");
-          })
-        );
-        actions.append(copyShareBtn, rotateBtn);
+        const stop = document.createElement("button");
+        stop.className = "btn btn-sm btn-ghost";
+        stop.textContent = "Revoke all";
+        stop.onclick = () => withBusy(stop, async () => {
+          if (!confirm("Revoke every active link for " + doc.title + "?")) return;
+          await apiJson("/api/docs/" + doc.id, { method: "PATCH", body: JSON.stringify({ visibility: "private" }) });
+          await refreshDocs();
+        });
+        actions.append(stop);
       }
 
       const delBtn = document.createElement("button");
@@ -212,11 +193,16 @@ async function initDashboard() {
   async function checkSession() {
     const auth = await apiJson("/api/auth");
     if (auth.authenticated) {
+      role = auth.role;
+      document.getElementById("new-document").hidden = role === "reader";
       loginCard.hidden = true;
       docsSection.hidden = false;
       controls.hidden = false;
       await refreshDocs();
     } else {
+      allDocs = [];
+      searchInput.value = "";
+      renderList();
       loginCard.hidden = false;
       docsSection.hidden = true;
       controls.hidden = true;
@@ -254,49 +240,6 @@ async function initDashboard() {
 
 /* ==================== Viewer ==================== */
 
-// Trim equal lines first. Bound the LCS table for large generated pages.
-function diffLines(before, after) {
-  const a = before.split("\n"), b = after.split("\n");
-  let start = 0, endA = a.length, endB = b.length;
-  while (start < endA && start < endB && a[start] === b[start]) start++;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    endA--;
-    endB--;
-  }
-  const rows = endA - start, cols = endB - start;
-  const chunks = [];
-  function emit(kind, lines) {
-    if (!lines.length) return;
-    chunks.push({ kind, text: lines.join("\n") + "\n" });
-  }
-  const coarse = (rows + 1) * (cols + 1) > 500000 || rows + cols > 5000;
-  if (coarse) {
-    emit("removed", a.slice(start, endA));
-    emit("added", b.slice(start, endB));
-  } else {
-    const lengths = Array.from({ length: rows + 1 }, () => new Uint16Array(cols + 1));
-    for (let i = rows - 1; i >= 0; i--) {
-      for (let j = cols - 1; j >= 0; j--) {
-        lengths[i][j] = a[start+i] === b[start+j] ? 1 + lengths[i+1][j+1]
-          : Math.max(lengths[i+1][j], lengths[i][j+1]);
-      }
-    }
-    let i = 0, j = 0;
-    while (i < rows || j < cols) {
-      if (i < rows && j < cols && a[start+i] === b[start+j]) {
-        emit("same", ["  " + a[start+i]]);
-        i++;
-        j++;
-      } else if (j === cols || (i < rows && lengths[i+1][j] >= lengths[i][j+1])) {
-        emit("removed", ["− " + a[start+i++]]);
-      } else {
-        emit("added", ["+ " + b[start+j++]]);
-      }
-    }
-  }
-  return { chunks, start, coarse };
-}
-
 async function initViewer() {
   const el = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
@@ -329,15 +272,20 @@ async function initViewer() {
   }
 
   function renderHistory() {
-    const pinned = !meta.isOwner && meta.shareVersion;
-    const label = meta.shareVersion ? "Shared · v" + meta.shareVersion : "Shared · All";
+    const pinned = !meta.isOwner && !meta.member && meta.shareVersion;
+    const label = pinned ? "Shared · v" + meta.shareVersion : "Shared";
     el("visibility").textContent = meta.visibility === "private" ? "Private" : label;
     el("visibility").className = "badge badge-" + meta.visibility;
     el("doc-title").textContent = meta.title;
     el("history").title = "/" + slug + ".html";
     el("revision").textContent = "v" + active + (pinned ? " · Pinned" : active === meta.latest ? " · Latest" : "");
-    el("duplicate").hidden = el("share").hidden = el("dashboard").hidden = !meta.isOwner;
-    el("restore").hidden = !meta.isOwner || active === meta.latest;
+    el("dashboard").hidden = !meta.isOwner && !meta.member;
+    el("share").hidden = !meta.isOwner;
+    el("edit").hidden = el("duplicate").hidden = !meta.writable;
+    el("copy-source").textContent = "Copy " + meta.format.toUpperCase();
+    el("download").title = "Download " + meta.format.toUpperCase();
+    el("download").setAttribute("aria-label", el("download").title);
+    el("restore").hidden = !meta.writable || active === meta.latest;
     el("restore").textContent = "Restore v" + active + " as a new version";
     document.querySelector('[data-mode="compare"]').hidden = meta.versions.length < 2;
     el("version-list").replaceChildren();
@@ -352,6 +300,7 @@ async function initViewer() {
       const time = document.createElement("span");
       time.className = "muted";
       time.textContent = formatTime(item.at);
+      if (hasDraft(meta, item.v)) top.textContent += " · Local draft";
       top.append(time);
       const note = document.createElement("span");
       note.className = "version-item-note";
@@ -386,7 +335,8 @@ async function initViewer() {
     history.replaceState(null, "", url);
     renderHistory();
     // Never parse document HTML on the host origin.
-    frame.srcdoc = html;
+    frame.srcdoc = preview(html, meta.format);
+    resetData();
     el("stage").hidden = el("workbench").hidden = false;
     await setView(mode);
   }
@@ -406,11 +356,12 @@ async function initViewer() {
       btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode));
     });
     applyWidth();
+    el("data-bar").hidden = !meta.writable || mode !== "preview" || active !== meta.latest || meta.format !== "html" || !html.includes("data-agent-state");
     frame.hidden = el("devices").hidden = el("focus").hidden = mode !== "preview";
     el("code-view").hidden = mode === "preview";
     el("copy-source").hidden = mode !== "source";
     el("compare-controls").hidden = mode !== "compare";
-    el("source-label").textContent = slug + ".html · v" + active;
+    el("source-label").textContent = slug + "." + meta.format + " · v" + active;
     el("change-summary").textContent = "";
     source.textContent = mode === "source" ? html : "";
     source.scrollTop = source.scrollLeft = 0;
@@ -419,16 +370,7 @@ async function initViewer() {
     try {
       const older = await snapshot(Number(baseline.value));
       if (request !== viewId) return;
-      const { chunks, start, coarse } = diffLines(older, html);
-      source.replaceChildren();
-      if (!chunks.length) source.textContent = "Identical HTML";
-      else el("change-summary").textContent = (coarse ? "Changed block" : "Changes") + " from line " + (start + 1);
-      for (const chunk of chunks) {
-        const line = document.createElement("span");
-        line.className = chunk.kind;
-        line.textContent = chunk.text;
-        source.append(line);
-      }
+      el("change-summary").textContent = showDiff(source, older, html);
     } catch (err) {
       if (request === viewId) source.textContent = err.message;
     }
@@ -440,7 +382,10 @@ async function initViewer() {
     applyWidth();
   });
   baseline.onchange = () => setView("compare");
-  el("history").onclick = () => toggleHistory(panel.hidden);
+  el("history").onclick = () => {
+    if (panel.hidden) renderHistory();
+    toggleHistory(panel.hidden);
+  };
   document.addEventListener("click", event => {
     if (!event.target.closest(".identity")) toggleHistory(false);
   });
@@ -463,11 +408,11 @@ async function initViewer() {
     }
     if (!el("unfocus").hidden) el("unfocus").click();
   });
-  el("copy-source").onclick = () => copyText(html, "HTML copied");
+  el("copy-source").onclick = () => copyText(html, "Source copied");
   el("download").onclick = () => {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-    link.download = slug + "-v" + active + ".html";
+    link.href = URL.createObjectURL(new Blob([html], { type: "application/octet-stream" }));
+    link.download = slug + "-v" + active + "." + meta.format;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   };
@@ -477,7 +422,7 @@ async function initViewer() {
     el("copy-error").textContent = "";
     el("new-title").value = ("Copy of " + meta.title).slice(0, 160);
     el("new-slug").value = "";
-    el("remix-note").textContent = "Start at v1 using the HTML from v" + active + ". History and links stay with the original.";
+    el("remix-note").textContent = "Start at v1 using the source from v" + active + ". History and links stay with the original.";
     el("remix").showModal();
     el("new-slug").focus();
   };
@@ -494,7 +439,7 @@ async function initViewer() {
           slug: el("new-slug").value,
           title: el("new-title").value,
           visibility: "private",
-          content: html,
+          format: meta.format, content: html,
         }),
       });
       location.assign("/" + encodeURIComponent(doc.id) + ".html");
@@ -514,75 +459,22 @@ async function initViewer() {
       method: "PUT",
       body: JSON.stringify({ restoreVersion: target, baseVersion }),
     });
-    meta = result;
+    meta = { ...result, provider: meta.provider, draftSpace: meta.draftSpace };
     mode = "preview";
     await selectVersion(result.version);
     showToast("Restored v" + target + " as v" + result.version);
   });
 
-  function updateScope() {
-    const single = el("scope").value === "single";
-    const same = meta.shareUrl && (single ? meta.shareVersion === active : !meta.shareVersion);
-    el("scope-info").textContent = single
-      ? "Anyone with the link can read this snapshot and download its HTML. Other versions stay private."
-      : "Anyone with the link can read and download past, current and future versions.";
-    if (meta.shareUrl && !same) el("scope-info").textContent += " The previous link will stop working.";
-    el("apply-share").hidden = !!same;
-    el("apply-share").textContent = meta.shareUrl ? "Replace link" : "Create link";
-  }
-
-  function renderSharing() {
-    el("current-link").hidden = !meta.shareUrl;
-    el("share-url").value = meta.shareUrl || "";
-    el("access-info").textContent = !meta.shareUrl ? "Private · Only you and your agents have access."
-      : meta.shareVersion ? "Current link · Only v" + meta.shareVersion : "Current link · All versions";
-    el("scope").options[0].textContent = "Only v" + active;
-    el("scope").value = meta.shareUrl && !meta.shareVersion ? "all" : "single";
-    updateScope();
-  }
-
-  el("scope").onchange = updateScope;
-  el("share").onclick = () => {
-    if (!Object.hasOwn(meta, "shareVersion")) {
-      showToast("Upgrade the Agent Docs API before sharing.");
-      return;
-    }
-    el("feedback").textContent = "";
-    renderSharing();
-    dialog.showModal();
-  };
-  el("copy-link").onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(el("share-url").value);
-      el("feedback").textContent = "Link copied";
-    } catch {
-      el("share-url").select();
-      el("feedback").textContent = "Copy the selected link manually.";
-    }
-  };
-
-  async function changeAccess(body) {
-    const controls = dialog.querySelectorAll("button,select");
-    controls.forEach(b => b.disabled = true);
-    el("feedback").textContent = "Saving…";
-    try {
-      meta = await apiJson(endpoint, { method: "PATCH", body: JSON.stringify(body) });
-      renderHistory();
-      renderSharing();
-      el("feedback").textContent = meta.shareUrl ? "Link ready" : "Link revoked";
-    } catch (err) {
-      el("feedback").textContent = err.message;
-    } finally {
-      controls.forEach(b => b.disabled = false);
-    }
-  }
-
-  el("apply-share").onclick = () => changeAccess({
-    visibility: "shared",
-    shareVersion: el("scope").value === "single" ? active : null,
-  });
-  el("rotate").onclick = () => changeAccess({ rotateShareKey: true });
-  el("revoke").onclick = () => changeAccess({ visibility: "private" });
+  const current = () => ({ meta, html, active, slug });
+  const resetData = connectData({ frame, endpoint, apiJson, current });
+  initEditor({ endpoint, apiJson, current, snapshot, selectVersion, setMeta: result => {
+    meta = { ...result, provider: meta.provider, draftSpace: meta.draftSpace };
+    mode = "preview";
+  }, showToast });
+  el("share").onclick = sharing({ dialog, current, endpoint, apiJson, update(result) {
+    meta = { ...result, provider: meta.provider, draftSpace: meta.draftSpace };
+    renderHistory();
+  } });
 
   async function loadDoc() {
     try {
@@ -599,7 +491,7 @@ async function initViewer() {
     } catch (err) {
       const login = err.status === 404 && !key && !(await apiJson("/api/auth").catch(() => ({}))).authenticated;
       el("state-heading").textContent = login ? "Private document" : "Document unavailable";
-      el("state-message").textContent = login ? "Enter your owner password to view this document." : err.message;
+      el("state-message").textContent = login ? "Sign in with your owner password or team access token." : err.message;
       el("viewer-login-form").hidden = !login;
       el("viewer-state").hidden = false;
     }

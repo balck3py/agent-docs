@@ -2,7 +2,7 @@
 
 # Agent Docs
 
-面向 AI Agent 的在线 HTML 文档托管与多版本预览服务。
+和 AI Agent 一起创作、审阅和分享 HTML、Markdown 与 SVG 文档。
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/运行时依赖-0-0f172a)](#)
@@ -46,16 +46,21 @@ Agent Docs 基于 GitHub 与 Vercel，将任意 AI 工具生成的 HTML 方案�
 - 用 1-10 个小写英文词短横线作为 slug（禁 index），单文件 HTML <= 2 MB；
 - 新建：POST /api/docs（{ slug, title, note, visibility: "private", content }）；
 - 更新：GET /api/docs/<slug> 回读后 PUT /api/docs/<slug>（{ content, note, baseVersion: latest }），保持 /<slug>.html 不变；
-- 仅在我要求时用 PATCH /api/docs/<slug>（指定版本用 { visibility: "shared", shareVersion: N }，撤销用 { visibility: "private" }）管理分享，每次发布后返回链接与版本号。
+- 仅在我要求时分享，向 PATCH /api/docs/<slug> 提交 { link: { action: "create", version: N, expiresAt: "<未来的 ISO 时间>" } }，只返回新链接和对应版本号。
+- 单独撤销链接时，向同一接口提交 { link: { action: "revoke", id: "<链接 ID>" } }。
 ```
 
 浏览器打开线上地址（或 `/<slug>.html`），输入部署时设置的密码（`OWNER_TOKEN`）即可查看私有页面、在左上角切换历史版本，或复制/收回分享链接。
 
 ## 4. 作品工作台
 
-打开文档即可在预览、HTML 源码和版本对比之间切换。工具栏支持自适应、平板和手机宽度，可复制源码、下载当前版本或隐藏工具栏。点击左上角标题可以恢复旧版或创建一份私密副本。
+在 **New document** 中选择六个模板之一，创建私密文档。发布清单还可以保存进度，供其他编辑者接手。点击 **Edit** 可边写边预览，关闭后在同一浏览器恢复草稿。发布前可检查差异，遇到版本冲突可保留草稿并另存私密副本。
 
-**分享前请检查范围。** 工作台默认只分享选定快照。整份文档链接包含历史及未来更新。每份文档同时有一条有效链接，改范围会替换旧链接。升级前创建的链接保留原有整份分享权限。
+打开文档即可在预览、源码和版本对比之间切换。工具栏支持自适应、平板和手机宽度，可复制源码、下载当前版本或隐藏工具栏。点击左上角标题可以恢复旧版或创建一份私密副本。
+
+**分享前请检查范围。** 工作台默认分享选定快照，有效期七天。可以为每位接收者分别创建、轮换和撤销链接。整份文档链接包含历史及未来更新。升级前创建的链接保留原有范围。
+
+给团队或特定 Agent 使用时，通过 `DOC_ACCESS_JSON` 按文档或项目前缀分配只读与编辑权限。原有 `AI_TOKEN` 拥有管理权限。可选的 AI 编辑功能仅向所有者开放，需配置兼容 Chat Completions 的 HTTPS 接口、模型和密钥。点击发送后，当前草稿和修改指令会交给指定服务商。配置见 [.env.example](.env.example)。
 
 支持 MCP 的 Agent 可将 Node.js 的 `cli/mcp.mjs` 注册为本地 stdio 服务。详见[工作台设计、权限矩阵与 MCP 配置](docs/ARTIFACT-WORKBENCH.md)。请先升级服务端再使用单版本分享。
 

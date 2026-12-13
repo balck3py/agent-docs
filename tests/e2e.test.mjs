@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
 import { execFile, spawn } from "node:child_process";
@@ -22,6 +23,7 @@ describe("agent-docs end-to-end", () => {
   before(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "agent-docs-e2e-"));
     savedEnv = {
+      DOC_ACCESS_JSON: process.env.DOC_ACCESS_JSON,
       GITHUB_TOKEN: process.env.GITHUB_TOKEN,
       GITHUB_REPO: process.env.GITHUB_REPO,
       LOCAL_DATA_DIR: process.env.LOCAL_DATA_DIR,
@@ -31,6 +33,7 @@ describe("agent-docs end-to-end", () => {
     };
     delete process.env.GITHUB_TOKEN;
     delete process.env.GITHUB_REPO;
+    delete process.env.DOC_ACCESS_JSON;
     process.env.LOCAL_DATA_DIR = path.join(tmpDir, "data");
     process.env.AI_TOKEN = "e2e-ai-token";
     process.env.OWNER_TOKEN = "e2e-owner-token";
@@ -269,6 +272,12 @@ describe("agent-docs end-to-end", () => {
       assert.ok((await call("list_documents", {})).some(doc => doc.id === slug));
       const pin = await call("share_document", { slug, action: "pin", version: 1 });
       assert.ok(pin.shareUrl);
+      const review = await call("share_document", { slug, action: "create", version: 1, label: "Client" });
+      assert.equal(review.label, "Client");
+      assert.ok(review.url);
+      await call("share_document", { slug, action: "revoke", linkId: review.id });
+      const guest = server.url + "/api/docs/" + slug + new URL(review.url).search;
+      assert.equal((await fetch(guest)).status, 404);
       assert.equal((await call("update_document", { slug, content: "second", baseVersion: 1 })).version, 2);
       const read = await call("get_document", { slug });
       assert.equal(read.content, "second");
@@ -284,5 +293,70 @@ describe("agent-docs end-to-end", () => {
       child.stdin.end();
       await runCli(["delete", slug]);
     }
+  });
+
+  it("round trips Markdown and manages individual review links through the CLI", async () => {
+    const file = path.join(tmpDir, "plan.md");
+    await fs.writeFile(file, "# Plan");
+    await runCli(["push", file, "--slug", "plan", "--format", "md"]);
+    const doc = JSON.parse(await runCli(["pull", "plan"]));
+    assert.equal(doc.format, "md");
+    assert.equal(doc.content, "# Plan");
+    const links = async (...args) => JSON.parse(await runCli(["links", "plan", ...args]));
+    const [link] = await links("--create", "--v", "1", "--label", "Team", "--expires", "2099-01-01T00:00:00Z");
+    assert.equal(link.label, "Team");
+    assert.equal(link.version, 1);
+    assert.deepEqual(await links(), [link]);
+    assert.notEqual((await links("--rotate", link.id))[0].url, link.url);
+    assert.deepEqual(await links("--revoke", link.id), { revoked: link.id });
+    assert.deepEqual(await links(), []);
+    await runCli(["delete", "plan"]);
+  });
+
+  it("filters scoped credentials across browser sessions, raw reads, editing, sharing and app data", async () => {
+    const grant = (role, documents) => ({
+      role, documents, sha256: createHash("sha256").update(role).digest("hex"),
+    });
+    process.env.DOC_ACCESS_JSON = JSON.stringify([
+      grant("editor", ["team-*"]), grant("reader", ["team-review"]),
+    ]);
+    const request = (token, path, method = "GET", body) => fetch(server.url + "/api/docs" + path, {
+      method, body: JSON.stringify(body),
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "X-Agent-Docs": "edit" },
+    });
+    const admin = "e2e-ai-token";
+    const create = (token, slug, visibility) => request(token, "", "POST", { slug, visibility, content: "v1" });
+    const path = "/team-review";
+    const result = await (await create(admin, "team-review", "shared")).json();
+    await create(admin, "teamother");
+    assert.equal((await create("editor", "team-plan")).status, 201);
+    assert.equal((await create("editor", "outside")).status, 403);
+    assert.equal((await create("editor", "team-public", "shared")).status, 403);
+    assert.equal((await create("reader", "team-extra")).status, 403);
+    assert.deepEqual((await (await request("reader", "")).json()).docs.map(d => d.id), ["team-review"]);
+    assert.equal((await request("editor", "/teamother/v/1")).status, 404);
+    assert.equal((await request("reader", path + "/v/1")).headers.get("cache-control"), "private, no-store");
+    assert.equal((await request("reader", path, "PUT", { content: "v2" })).status, 403);
+    const edit = await request("editor", path, "PUT", { baseVersion: 1, content: "v2" });
+    assert.equal(edit.status, 200);
+    for (const doc of [await edit.json(), await (await request("reader", path)).json()]) {
+      assert.equal(doc.isOwner, false);
+      assert.equal(doc.latest, 2);
+      assert.ok(!("links" in doc || "shareUrl" in doc || "shareKey" in doc));
+    }
+    assert.equal((await request("editor", path, "PATCH", { visibility: "private" })).status, 403);
+    assert.equal((await request("editor", path, "DELETE")).status, 403);
+    assert.equal((await request("editor", path + "?suggest=1", "POST", {})).status, 403);
+    assert.equal((await request("editor", path + "?state=1", "PUT", { data: [true], revision: 0 })).status, 200);
+    assert.equal((await request("reader", path + "?state=1")).status, 403);
+    assert.equal((await request("editor", "/teamother?state=1")).status, 403);
+    assert.equal((await fetch(server.url + "/api/docs" + path + "?state=1&s=" + result.shareKey)).status, 401);
+
+    const login = await fetch(server.url + "/api/auth", { method: "POST", body: JSON.stringify({ token: "editor" }) });
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    const session = async () => (await fetch(server.url + "/api/auth", { headers: { cookie } })).json();
+    assert.equal((await session()).role, "editor");
+    delete process.env.DOC_ACCESS_JSON;
+    assert.equal((await session()).authenticated, false);
   });
 });

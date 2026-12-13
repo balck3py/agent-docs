@@ -2,7 +2,7 @@
 
 # Agent Docs
 
-Online HTML document hosting and versioned preview service for AI agents.
+Create, review and share versioned HTML, Markdown and SVG documents with your AI agents.
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/Dependencies-0-0f172a)](#)
@@ -46,15 +46,20 @@ When delivering HTML proposals, diagrams, or prototypes:
 - Use a 1-10 word lowercase English kebab-case slug (not index), single-file HTML <= 2 MB;
 - Create v1: POST /api/docs ({ slug, title, note, visibility: "private", content });
 - Update: GET /api/docs/<slug> then PUT /api/docs/<slug> ({ content, note, baseVersion: latest }), keeping /<slug>.html unchanged;
-- Share/revoke only when asked: PATCH /api/docs/<slug> ({ visibility: "shared", shareVersion: N } to pin vN or { visibility: "private" } to revoke), and return the URL and version.
+- Only share on request. PATCH /api/docs/<slug> with { link: { action: "create", version: N, expiresAt: "<future ISO timestamp>" } }. Return only the new link and version.
+- Revoke one link by sending { link: { action: "revoke", id: "<link id>" } } to the same endpoint.
 ```
 
 In the browser, open your deployed URL (or `/<slug>.html`) and enter your `OWNER_TOKEN` password to view private documents, switch historical versions in the top-left corner, or copy/revoke share links.
 
 ## 4. Artifact workbench
 
-Switch between a live preview, HTML source and version comparison. Try tablet and phone widths, copy the markup, download the selected snapshot or hide the toolbar. Open the title menu to restore a revision as a new version or create a private copy under a fresh slug.
+Choose **New document** to start from one of six templates. The launch checklist can also save progress for editors. Use **Edit** to change source alongside a sandbox preview, recover a local draft and review changes before publishing a new version. A conflicting edit leaves your draft available to save as a private copy.
 
-**Check the scope before sharing.** New links in the viewer default to one snapshot. Whole-document links include past and future revisions. Changing scope replaces the previous link. Legacy links keep their original full-history access.
+Switch between a live preview, source and version comparison. Try tablet and phone widths, copy the markup, download the selected snapshot or hide the toolbar. Open the title menu to restore a revision as a new version or create a private copy under a fresh slug.
+
+**Check the scope before sharing.** The viewer defaults to one snapshot for seven days. Create independent links for different reviewers, then rotate or revoke each separately. Whole-document links include past and future revisions. Existing links keep their original scope.
+
+For limited team or agent access, configure `DOC_ACCESS_JSON` with a reader or editor role for selected slugs or prefixes. The original `AI_TOKEN` has administrator access. Optional owner-only AI editing requires an HTTPS Chat Completions endpoint, model and key. Sending an edit transmits the draft and instruction to that provider. See [.env.example](.env.example).
 
 Register `node /absolute/path/to/agent-docs/cli/mcp.mjs` as a local stdio MCP server with AGENT_DOCS_URL and AGENT_DOCS_TOKEN supplied by the client environment. Upgrade the API before relying on scoped sharing. See the [API and CLI reference](docs/ARCHITECTURE.md) and [workbench design and MCP examples (Chinese)](docs/ARTIFACT-WORKBENCH.md).

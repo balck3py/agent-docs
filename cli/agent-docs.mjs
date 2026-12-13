@@ -6,20 +6,22 @@ const HELP = `agent-docs CLI (zero dependencies)
 
 Environment:
   AGENT_DOCS_URL    Base URL of your deployment (e.g. https://your-app.vercel.app)
-  AGENT_DOCS_TOKEN  AI Bearer token (AI_TOKEN)
+  AGENT_DOCS_TOKEN  Scoped access token or administrator AI_TOKEN
 
 Commands:
-  push <file|-> --slug <slug> [--title <text>] [--note <text>] [--shared] [--update] [--base <num>]
+  push <file|-> --slug <slug> [--format html|md|svg] [--title <text>] [--note <text>] [--shared] [--update] [--base <num>]
       Create a new document (v1) or append a new version (--update).
-      Use '-' as file path to read HTML from stdin.
+      Use '-' as file path to read source from stdin.
   pull <slug> [--v <num>] [--raw]
-      Fetch document metadata and HTML content (latest or specific version).
+      Fetch document metadata and source (latest or specific version).
   list
       List all documents.
   restore <slug> --v <num> [--base <num>]
       Append a copy of an earlier snapshot as a new version.
   share <slug> [--v <num> | --all | --revoke | --rotate]
-      Pin one version (--v), share full history (--all), revoke or rotate the link.
+      Pin one version (--v), share full history (--all), rotate the default link or revoke ALL links.
+  links <slug> [--create --v <num> | --create --all | --revoke <id> | --rotate <id>]
+      Create an independent link with --label <text> and optional --expires <ISO date>.
   delete <slug>
       Delete a document from active index (private Git history stays intact).
 
@@ -32,7 +34,7 @@ Common flags:
 function parseArgs(argv) {
   const positional = [];
   const flags = {};
-  const boolFlags = new Set(["shared", "update", "raw", "revoke", "rotate", "all", "help", "h"]);
+  const boolFlags = new Set(["shared", "update", "raw", "revoke", "rotate", "all", "create", "help", "h"]);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "-h" || arg === "--help") {
@@ -82,7 +84,7 @@ async function main() {
 
   if (cmd === "push") {
     const file = positional[1];
-    if (!file) throw new Error("Usage: push <file|-> --slug <slug> [--title ...] [--note ...] [--shared] [--update] [--base <num>]");
+    if (!file) throw new Error("Usage: push <file|-> --slug <slug> [--format html|md|svg] [--title ...] [--note ...] [--shared] [--update] [--base <num>]");
     const content = file === "-" ? await readStdin() : await fs.readFile(file, "utf8");
     const slug = flags.slug;
 
@@ -92,6 +94,7 @@ async function main() {
         method: "PUT",
         body: {
           content,
+          format: flags.format,
           ...(flags.base !== undefined ? { baseVersion: flags.base } : {}),
           ...(flags.title !== undefined ? { title: flags.title } : {}),
           ...(flags.note !== undefined ? { note: flags.note } : {}),
@@ -107,6 +110,7 @@ async function main() {
         ...(slug ? { slug } : {}),
         ...(flags.title ? { title: flags.title } : {}),
         ...(flags.note ? { note: flags.note } : {}),
+        format: flags.format,
         visibility: flags.shared ? "shared" : "private",
         content,
       },
@@ -146,6 +150,7 @@ async function main() {
   }
 
   if (cmd === "share") {
+    if (flags.expires !== undefined || flags.label !== undefined) throw new Error("Use links --create for a label or expiry");
     const slug = positional[1];
     if (!slug || [flags.all, flags.v !== undefined, flags.revoke, flags.rotate].filter(Boolean).length > 1) {
       throw new Error("Usage: share <slug> [--v <num> | --all | --revoke | --rotate]");
@@ -160,6 +165,29 @@ async function main() {
       body: payload,
     });
     process.stdout.write(`${JSON.stringify({ id: data.id, visibility: data.visibility, shareVersion: data.shareVersion, url: data.url, shareUrl: data.shareUrl }, null, 2)}\n`);
+    return;
+  }
+
+  if (cmd === "links") {
+    const slug = positional[1];
+    if (!slug) throw new Error("Usage: links <slug> [--create | --revoke id | --rotate id]");
+    const path = "/api/docs/" + encodeURIComponent(slug);
+    const meta = await apiRequest(baseUrl, token, path + "?meta=1");
+    if (!meta.links) throw new Error("Administrator access and an updated server are required");
+    let link;
+    if ([flags.create, flags.revoke, flags.rotate].filter(Boolean).length > 1) throw new Error("Choose one action");
+    if (flags.create) {
+      if (Boolean(flags.v) === Boolean(flags.all)) throw new Error("Choose --v <num> or --all");
+      link = { action: "create", version: flags.all ? null : flags.v, label: flags.label, expiresAt: flags.expires };
+    } else if (flags.revoke || flags.rotate) {
+      if (!positional[2]) throw new Error("Specify a link ID");
+      link = { action: flags.rotate ? "rotate" : "revoke", id: positional[2] };
+    }
+    const doc = link ? await apiRequest(baseUrl, token, path, { method: "PATCH", body: { link } }) : meta;
+    // A creation response can be forwarded without exposing unrelated review URLs.
+    const output = flags.create ? [doc.links.at(-1)] : flags.rotate ? doc.links.filter(l => l.id === link.id)
+      : flags.revoke ? { revoked: link.id } : doc.links;
+    process.stdout.write(JSON.stringify(output, null, 2) + "\n");
     return;
   }
 
