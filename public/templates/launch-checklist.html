@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release readiness</title>
+<style>
+*{box-sizing:border-box}
+:root{--accent:#6940d5;--soft:#ede9fe;--muted:#5d5970;--line:#e1deeb;color:#1a142d}
+body{margin:0;overflow-wrap:anywhere;font:16px/1.5 system-ui,sans-serif}
+main{width:100%;min-width:0;padding:clamp(16px,6vw,36px)}
+header,footer,label,.row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+h1,p{margin:0}h1{font-size:clamp(18px,4.5vw,26px);letter-spacing:-.04em}
+p,small{color:var(--muted)}small,button{font-size:13px}
+strong,output{color:var(--accent);font-weight:650}
+button{background:transparent;border:1px solid var(--line);padding:8px 12px;border-radius:9px;font-weight:600;color:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],button:enabled:hover{color:var(--accent);background:var(--soft)}
+input,progress{accent-color:var(--accent);cursor:pointer}
+</style>
+</head>
+<body><main data-agent-state>
+ <style>
+ label{padding:9px 0;justify-content:start;cursor:pointer;font-size:15px}
+ input{width:17px;height:17px;margin:0 4px 0 0}
+ input:checked+span{text-decoration:line-through;color:var(--muted)}
+ progress{width:100%;height:11px;margin:14px 0 8px}
+ footer{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+ footer button{flex:none}
+ </style>
+ <header><h1 id="title">Release readiness</h1><output></output></header>
+ <progress aria-labelledby="title" max="4"></progress>
+ <label><input type="checkbox"><span>Review both translations</span></label><label><input type="checkbox"><span>Test the mobile layout</span></label><label><input type="checkbox"><span>Check sharing permissions</span></label><label><input type="checkbox"><span>Verify production links</span></label>
+ <footer><small>Open version history to load or save progress.</small><button>Start over</button></footer>
+ <script>
+ const tasks=document.querySelectorAll('input')
+ function update(){
+   const done=document.querySelectorAll('input:checked').length
+   document.querySelector('progress').value=done
+   document.querySelector('output').textContent=done+' / '+tasks.length
+ }
+ // Only the host toolbar initiates reads and writes.
+ window.addEventListener("message", event => {
+   if (event.source !== parent) return
+   if (event.data?.type === "agent-docs:save") {
+     event.ports[0]?.postMessage(Array.from(tasks, item => item.checked))
+   }
+   if (event.data?.type === "agent-docs:load" && Array.isArray(event.data.data)) {
+     tasks.forEach((item, i) => item.checked = event.data.data[i] === true)
+     update()
+   }
+ })
+ document.onchange=update
+ document.querySelector('button').onclick=()=>{tasks.forEach(t=>t.checked=false);update()}
+ update()
+ </script>
+</main></body>
+</html>

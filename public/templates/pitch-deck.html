@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product pitch</title>
+<style>
+*{box-sizing:border-box}
+:root{--accent:#6940d5;--soft:#ede9fe;--muted:#5d5970;--line:#e1deeb;color:#1a142d}
+body{margin:0;overflow-wrap:anywhere;font:16px/1.5 system-ui,sans-serif}
+main{width:100%;min-width:0;padding:clamp(16px,6vw,36px)}
+header,footer,label,.row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+h1,p{margin:0}h1{font-size:clamp(18px,4.5vw,26px);letter-spacing:-.04em}
+p,small{color:var(--muted)}small,button{font-size:13px}
+strong,output{color:var(--accent);font-weight:650}
+button{background:transparent;border:1px solid var(--line);padding:8px 12px;border-radius:9px;font-weight:600;color:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],button:enabled:hover{color:var(--accent);background:var(--soft)}
+input,progress{accent-color:var(--accent);cursor:pointer}
+</style>
+</head>
+<body><main>
+ <style>
+ header{font-size:13px;letter-spacing:.06em}
+ section{min-height:196px;padding:28px 0 16px}
+ h1{font-size:clamp(24px,6vw,36px);line-height:1.16;margin-bottom:12px;text-wrap:balance}
+ p{font-size:clamp(14px,3vw,17px)}
+ </style>
+ <header><strong>◆ &nbsp;Product pitch</strong><small></small></header>
+ <div aria-live="polite"><section hidden><h1>One report, many copies</h1><p>Weekly reports get buried in chats and attachments. Readers are left guessing which version to open.</p></section><section hidden><h1>One link worth keeping</h1><p>Give the report a permanent address. Your agent updates the numbers each week. Your team keeps the bookmark.</p></section><section hidden><h1>Look back to plan ahead</h1><p>Open last week’s snapshot to check the numbers and revisit assumptions before choosing the next step.</p></section></div>
+ <footer><button>← Previous</button><button>Next →</button></footer>
+ <script>
+ const [prev,next]=document.querySelectorAll('button'),slides=document.querySelectorAll('section')
+ let current=0
+ function show(n){
+   current=n
+   slides.forEach((s,i)=>s.hidden=i!==n)
+   document.querySelector('small').textContent=(n+1)+' / '+slides.length
+   prev.disabled=n===0
+   next.disabled=n===slides.length-1
+ }
+ prev.onclick=()=>show(current-1)
+ next.onclick=()=>show(current+1)
+ document.onkeydown=e=>{
+   if(e.key==='ArrowLeft')prev.click()
+   if(e.key==='ArrowRight')next.click()
+ }
+ show(0)
+ </script>
+</main></body>
+</html>

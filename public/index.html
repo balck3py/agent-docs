@@ -21,10 +21,10 @@
 
     <main class="container">
       <section id="login-card" class="card login-card" hidden>
-        <h1>Owner Access</h1>
-        <p class="muted">Enter your custom owner password (<code>OWNER_TOKEN</code>) to manage private and shared documents.</p>
+        <h1>Sign in</h1>
+        <p class="muted">Enter your owner password or team access token.</p>
         <form id="login-form" class="stack">
-          <input id="owner-token" class="input" type="password" autocomplete="current-password" placeholder="Owner password (OWNER_TOKEN)" required />
+          <input id="owner-token" class="input" type="password" autocomplete="current-password" placeholder="Password or team token" required />
           <button class="btn btn-primary" type="submit">Unlock</button>
           <p id="login-error" class="error-text" hidden></p>
         </form>
@@ -33,15 +33,31 @@
       <section id="docs-section" hidden>
         <div class="section-head">
           <h2>Documents</h2>
+          <button id="new-document" class="btn btn-primary" hidden>+ New document</button>
           <span id="doc-count" class="muted"></span>
         </div>
         <div id="docs-list" class="doc-list"></div>
         <p id="empty-state" class="card muted empty-state" hidden>
-          No documents yet. Push your first HTML document via the AI API or <code>cli/agent-docs.mjs</code>.
+          No documents match this view.
         </p>
       </section>
     </main>
 
+    <dialog id="templates" aria-labelledby="templates-title">
+      <form method="dialog"><button class="btn btn-ghost" aria-label="Close">✕</button></form>
+      <h2 id="templates-title">Start a document</h2>
+      <p class="muted">Choose a starting point. Your copy is private until you share it.</p>
+      <div class="template-grid">
+        <div id="template-list"></div>
+        <iframe id="template-preview" title="Template preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+      </div>
+      <form id="template-form">
+        <label>Title<input id="template-title" class="input" maxlength="160" required></label>
+        <label>Slug<input id="template-slug" class="input" pattern="[a-z0-9]+(-[a-z0-9]+){0,9}" maxlength="80" required></label>
+        <button id="create-template" class="btn btn-primary">Create private copy</button>
+      </form>
+      <p id="template-error" role="alert" class="error-text"></p>
+    </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     <script type="module" src="/_app.js"></script>
   </body>

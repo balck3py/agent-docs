@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" role="img" aria-label="Draft, review, publish">
+  <rect width="640" height="240" fill="#f6f5ff" rx="16"/>
+  <g stroke="#8662ec" fill="none" stroke-width="3">
+    <path d="M190 120h46m-7-7 7 7-7 7M400 120h46m-7-7 7 7-7 7"/>
+  </g>
+  <g fill="#fff" stroke="#d5c6ff">
+    <rect x="30" y="80" width="150" height="80" rx="12"/>
+    <rect x="245" y="80" width="150" height="80" rx="12"/>
+    <rect x="460" y="80" width="150" height="80" rx="12" fill="#6744de"/>
+  </g>
+  <g font-family="system-ui" font-size="19" font-weight="600" text-anchor="middle" fill="#32225e">
+    <text x="105" y="127">Draft</text><text x="320" y="127">Review</text><text x="535" y="127" fill="#fff">Publish</text>
+  </g>
+</svg>

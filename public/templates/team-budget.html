@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team budget</title>
+<style>
+*{box-sizing:border-box}
+:root{--accent:#6940d5;--soft:#ede9fe;--muted:#5d5970;--line:#e1deeb;color:#1a142d}
+body{margin:0;overflow-wrap:anywhere;font:16px/1.5 system-ui,sans-serif}
+main{width:100%;min-width:0;padding:clamp(16px,6vw,36px)}
+header,footer,label,.row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+h1,p{margin:0}h1{font-size:clamp(18px,4.5vw,26px);letter-spacing:-.04em}
+p,small{color:var(--muted)}small,button{font-size:13px}
+strong,output{color:var(--accent);font-weight:650}
+button{background:transparent;border:1px solid var(--line);padding:8px 12px;border-radius:9px;font-weight:600;color:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],button:enabled:hover{color:var(--accent);background:var(--soft)}
+input,progress{accent-color:var(--accent);cursor:pointer}
+</style>
+</head>
+<body><main>
+ <style>
+ label{margin:24px 0 10px}input{width:100%;margin:0}
+ .row{margin:20px 0}.row button{flex:1;padding:9px 3px}
+ footer{border-top:1px solid var(--line);padding-top:18px}
+ output{font-size:clamp(24px,6vw,36px);letter-spacing:-.04em;display:block}
+ </style>
+ <h1>Team budget</h1>
+ <label for="count">Team size <strong><span id="seats">12</span> seats</strong></label>
+ <input id="count" type="range" min="2" max="100" value="12">
+ <div class="row"><button aria-pressed="true">Monthly</button><button aria-pressed="false">Annual · Save 20%</button></div>
+ <footer><div><small id="period">Monthly cost</small><output for="count" aria-labelledby="period"></output></div><small><b id="rate"></b> per seat / month</small></footer>
+ <script>
+ const count=document.querySelector('#count'),buttons=document.querySelectorAll('button')
+ let annual=false
+ function update(){
+   const unit=annual?16:20
+   document.querySelector('#seats').textContent=count.value
+   document.querySelector('#rate').textContent='$'+unit
+   document.querySelector('#period').textContent=annual?"Annual cost":"Monthly cost"
+   document.querySelector('output').textContent='$'+(unit*count.value*(annual?12:1)).toLocaleString('en-US')
+ }
+ buttons.forEach((b,i)=>b.onclick=()=>{
+   annual=i===1
+   buttons.forEach(a=>a.setAttribute('aria-pressed',a===b))
+   update()
+ })
+ count.oninput=update
+ update()
+ </script>
+</main></body>
+</html>

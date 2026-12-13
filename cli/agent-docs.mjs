@@ -1,22 +1,32 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
+import { authoringWarnings } from "../lib/authoring.mjs";
+import { apiRequest, authoringGuide } from "./client.mjs";
 
 const HELP = `agent-docs CLI (zero dependencies)
 
 Environment:
   AGENT_DOCS_URL    Base URL of your deployment (e.g. https://your-app.vercel.app)
-  AGENT_DOCS_TOKEN  AI Bearer token (AI_TOKEN)
+  AGENT_DOCS_TOKEN  Scoped access token or administrator AI_TOKEN
 
 Commands:
-  push <file|-> --slug <slug> [--title <text>] [--note <text>] [--shared] [--update]
+  guide
+      Print the shared Agent Docs authoring skill offline.
+  check <file|-> [--format html|md|svg]
+      Check common layout issues locally without uploading.
+  push <file|-> --slug <slug> [--format html|md|svg] [--title <text>] [--note <text>] [--shared] [--update] [--base <num>]
       Create a new document (v1) or append a new version (--update).
-      Use '-' as file path to read HTML from stdin.
+      Use '-' as file path to read source from stdin.
   pull <slug> [--v <num>] [--raw]
-      Fetch document metadata and HTML content (latest or specific version).
+      Fetch document metadata and source (latest or specific version).
   list
       List all documents.
-  share <slug> [--revoke | --rotate]
-      Enable sharing, revoke share links (--revoke), or rotate share key (--rotate).
+  restore <slug> --v <num> [--base <num>]
+      Append a copy of an earlier snapshot as a new version.
+  share <slug> [--v <num> | --all | --revoke | --rotate]
+      Pin one version (--v), share full history (--all), rotate the default link or revoke ALL links.
+  links <slug> [--create --v <num> | --create --all | --revoke <id> | --rotate <id>]
+      Create an independent link with --label <text> and optional --expires <ISO date>.
   delete <slug>
       Delete a document from active index (private Git history stays intact).
 
@@ -29,7 +39,7 @@ Common flags:
 function parseArgs(argv) {
   const positional = [];
   const flags = {};
-  const boolFlags = new Set(["shared", "update", "raw", "revoke", "rotate", "help", "h"]);
+  const boolFlags = new Set(["shared", "update", "raw", "revoke", "rotate", "all", "create", "help", "h"]);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "-h" || arg === "--help") {
@@ -64,38 +74,27 @@ async function readStdin() {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function apiRequest(baseUrl, token, path, { method = "GET", body } = {}) {
-  const url = `${baseUrl.replace(/\/+$/, "")}${path}`;
-  const res = await fetch(url, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    data = { raw: text };
-  }
-  if (!res.ok) {
-    const msg = data?.error?.message || text || `HTTP ${res.status}`;
-    const err = new Error(`HTTP ${res.status}: ${msg}`);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
-}
-
 async function main() {
   const { positional, flags } = parseArgs(process.argv.slice(2));
   const cmd = positional[0];
   if (flags.help || !cmd) {
     process.stdout.write(HELP);
     process.exit(0);
+  }
+
+  if (cmd === "guide") {
+    process.stdout.write(authoringGuide());
+    return;
+  }
+  if (cmd === "check") {
+    const file = positional[1];
+    if (!file) throw new Error("Usage: check <file|-> [--format html|md|svg]");
+    const format = flags.format || file.match(/\.(svg|md)$/i)?.[1].toLowerCase() || "html";
+    if (!["html", "md", "svg"].includes(format)) throw new Error("Expected html, md or svg");
+    const content = file === "-" ? await readStdin() : await fs.readFile(file, "utf8");
+    if (!content.trim()) throw new Error("Empty document");
+    console.log(JSON.stringify({ format, warnings: authoringWarnings(content, format) }, null, 2));
+    return;
   }
 
   const baseUrl = flags.url || process.env.AGENT_DOCS_URL;
@@ -105,7 +104,7 @@ async function main() {
 
   if (cmd === "push") {
     const file = positional[1];
-    if (!file) throw new Error("Usage: push <file|-> --slug <slug> [--title ...] [--note ...] [--shared] [--update]");
+    if (!file) throw new Error("Usage: push <file|-> --slug <slug> [--format html|md|svg] [--title ...] [--note ...] [--shared] [--update] [--base <num>]");
     const content = file === "-" ? await readStdin() : await fs.readFile(file, "utf8");
     const slug = flags.slug;
 
@@ -115,11 +114,13 @@ async function main() {
         method: "PUT",
         body: {
           content,
+          format: flags.format,
+          ...(flags.base !== undefined ? { baseVersion: flags.base } : {}),
           ...(flags.title !== undefined ? { title: flags.title } : {}),
           ...(flags.note !== undefined ? { note: flags.note } : {}),
         },
       });
-      process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility, warnings: data.warnings }, null, 2)}\n`);
       return;
     }
 
@@ -129,11 +130,12 @@ async function main() {
         ...(slug ? { slug } : {}),
         ...(flags.title ? { title: flags.title } : {}),
         ...(flags.note ? { note: flags.note } : {}),
+        format: flags.format,
         visibility: flags.shared ? "shared" : "private",
         content,
       },
     });
-    process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility }, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility, warnings: data.warnings }, null, 2)}\n`);
     return;
   }
 
@@ -156,19 +158,56 @@ async function main() {
     return;
   }
 
-  if (cmd === "share") {
+  if (cmd === "restore") {
     const slug = positional[1];
-    if (!slug) throw new Error("Usage: share <slug> [--revoke | --rotate]");
+    if (!slug || !flags.v) throw new Error("Usage: restore <slug> --v <num> [--base <num>]");
+    const { id, version, url } = await apiRequest(baseUrl, token, `/api/docs/${encodeURIComponent(slug)}`, {
+      method: "PUT",
+      body: { restoreVersion: flags.v, baseVersion: flags.base },
+    });
+    process.stdout.write(JSON.stringify({ id, version, url }, null, 2) + "\n");
+    return;
+  }
+
+  if (cmd === "share") {
+    if (flags.expires !== undefined || flags.label !== undefined) throw new Error("Use links --create for a label or expiry");
+    const slug = positional[1];
+    if (!slug || [flags.all, flags.v !== undefined, flags.revoke, flags.rotate].filter(Boolean).length > 1) {
+      throw new Error("Usage: share <slug> [--v <num> | --all | --revoke | --rotate]");
+    }
     const payload = flags.revoke
       ? { visibility: "private" }
       : flags.rotate
         ? { rotateShareKey: true }
-        : { visibility: "shared" };
+        : { visibility: "shared", shareVersion: flags.all ? null : flags.v };
     const data = await apiRequest(baseUrl, token, `/api/docs/${encodeURIComponent(slug)}`, {
       method: "PATCH",
       body: payload,
     });
-    process.stdout.write(`${JSON.stringify({ id: data.id, visibility: data.visibility, url: data.url, shareUrl: data.shareUrl }, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ id: data.id, visibility: data.visibility, shareVersion: data.shareVersion, url: data.url, shareUrl: data.shareUrl }, null, 2)}\n`);
+    return;
+  }
+
+  if (cmd === "links") {
+    const slug = positional[1];
+    if (!slug) throw new Error("Usage: links <slug> [--create | --revoke id | --rotate id]");
+    const path = "/api/docs/" + encodeURIComponent(slug);
+    const meta = await apiRequest(baseUrl, token, path + "?meta=1");
+    if (!meta.links) throw new Error("Administrator access and an updated server are required");
+    let link;
+    if ([flags.create, flags.revoke, flags.rotate].filter(Boolean).length > 1) throw new Error("Choose one action");
+    if (flags.create) {
+      if (Boolean(flags.v) === Boolean(flags.all)) throw new Error("Choose --v <num> or --all");
+      link = { action: "create", version: flags.all ? null : flags.v, label: flags.label, expiresAt: flags.expires };
+    } else if (flags.revoke || flags.rotate) {
+      if (!positional[2]) throw new Error("Specify a link ID");
+      link = { action: flags.rotate ? "rotate" : "revoke", id: positional[2] };
+    }
+    const doc = link ? await apiRequest(baseUrl, token, path, { method: "PATCH", body: { link } }) : meta;
+    // A creation response can be forwarded without exposing unrelated review URLs.
+    const output = flags.create ? [doc.links.at(-1)] : flags.rotate ? doc.links.filter(l => l.id === link.id)
+      : flags.revoke ? { revoked: link.id } : doc.links;
+    process.stdout.write(JSON.stringify(output, null, 2) + "\n");
     return;
   }
 

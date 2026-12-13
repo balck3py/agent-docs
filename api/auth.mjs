@@ -1,3 +1,4 @@
+import { memberByToken, memberCookie } from "../lib/access.mjs";
 import {
   buildClearSessionCookie,
   getAuthContext,
@@ -17,14 +18,15 @@ export default async function handler(req, res) {
       if (auth.isOwner) {
         headers["Set-Cookie"] = issueOwnerSessionCookie(req, process.env);
       }
-      return sendJson(res, 200, { authenticated: auth.isOwner }, headers);
+      return sendJson(res, 200, { authenticated: auth.isOwner || !!auth.member, role: auth.member?.role || (auth.isOwner ? "owner" : null) }, headers);
     }
 
     if (req.method === "POST") {
       const body = await readJsonBody(req, 8 * 1024);
       const token = typeof body?.token === "string" ? body.token : "";
-      if (!verifyOwnerCredentials(token, process.env)) {
-        throw new HttpError(401, "UNAUTHORIZED", "Invalid owner token");
+      const member = memberByToken(process.env, token);
+      if (!member && !verifyOwnerCredentials(token, process.env)) {
+        throw new HttpError(401, "UNAUTHORIZED", "Invalid access token");
       }
       return sendJson(
         res,
@@ -32,7 +34,7 @@ export default async function handler(req, res) {
         { authenticated: true },
         {
           "Cache-Control": "no-store",
-          "Set-Cookie": issueOwnerSessionCookie(req, process.env),
+          "Set-Cookie": member ? memberCookie(req, process.env, member) : issueOwnerSessionCookie(req, process.env),
         }
       );
     }

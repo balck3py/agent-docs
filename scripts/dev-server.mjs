@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
@@ -11,7 +12,10 @@ import { SECURITY_HEADERS } from "../lib/http.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
 
+const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+const dashboardPolicy = config.headers.find(h => h.source === "/").headers.find(h => h.key === "Content-Security-Policy").value;
 const MIME_TYPES = {
+  ".md": "text/markdown; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -82,17 +86,21 @@ export function createDevRequestListener() {
       return docByIdHandler(req, res);
     }
 
+    if (pathname === "/agent-docs/SKILL.md") return serveStatic(res, "agent-docs/SKILL.md", "sandbox");
+    if (/^\/templates\/[a-z-]+\.(html|md|svg)$/.test(pathname)) {
+      return serveStatic(res, pathname.slice(1), "sandbox");
+    }
     if (pathname === "/" || pathname === "/index.html") {
       return serveStatic(
         res,
         "index.html",
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'"
+        dashboardPolicy
       );
     }
     if (pathname === "/_viewer.html" || /^\/[a-z0-9-]+\.html$/.test(pathname)) {
       return serveStatic(res, "_viewer.html", "frame-ancestors 'none'; base-uri 'self'");
     }
-    if (pathname === "/_app.js" || pathname === "/_app.css") {
+    if (/^\/_[a-z-]+\.(?:js|css)$/.test(pathname)) {
       return serveStatic(res, pathname.slice(1));
     }
 

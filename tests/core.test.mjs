@@ -243,6 +243,39 @@ describe("doc-service", () => {
     assert.equal(snap2.content, "<h1>v2-recovered</h1>");
   });
 
+  it("never overwrites the winning snapshot when agents publish from the same base", async () => {
+    const service = createDocService(createMemoryStore());
+    await service.createDoc({ slug: "parallel", content: "v1" });
+    const results = await Promise.allSettled(["first", "second"].map(content =>
+      service.addVersion("parallel", { content, note: content, baseVersion: 1 })));
+    assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+    assert.equal(results.find(r => r.status === "rejected").reason.status, 409);
+    const latest = await service.getDoc("parallel", { isPrivileged: true, includeContent: true });
+    assert.equal(latest.content, latest.versions.at(-1).note);
+    await assert.rejects(service.addVersion("parallel", { content: "stale", baseVersion: 1 }),
+      { status: 409, code: "STALE_VERSION" });
+  });
+
+  it("preserves pins through rotation and never enlarges an existing link", async () => {
+    const service = createDocService(createMemoryStore());
+    const created = await service.createDoc({ slug: "brief", content: "first", title: "Original", visibility: "shared", shareVersion: 1 });
+    await service.addVersion("brief", { content: "second", title: "Future title" });
+    const pin = await service.updateDocSettings("brief", { rotateShareKey: true });
+    assert.equal(pin.shareVersion, 1);
+    await assert.rejects(service.getDoc("brief", { shareKey: created.shareKey }), { status: 404 });
+    const visible = await service.getDoc("brief", { shareKey: pin.shareKey, includeContent: true });
+    assert.equal(visible.content, "first");
+    assert.equal(visible.title, "Original");
+    assert.equal(visible.latest, 1);
+    assert.equal(visible.versions.length, 1);
+    await assert.rejects(service.updateDocSettings("brief", { shareVersion: 3 }), { status: 404 });
+    await assert.rejects(service.addVersion("brief", { restoreVersion: 1, content: "mixed" }), { status: 400 });
+    const all = await service.updateDocSettings("brief", { shareVersion: null });
+    assert.notEqual(all.shareKey, pin.shareKey);
+    await assert.rejects(service.getDoc("brief", { shareKey: pin.shareKey }), { status: 404 });
+    assert.equal((await service.getDoc("brief", { shareKey: all.shareKey })).versions.length, 2);
+  });
+
   it("enforces privacy, shareKey rotation/revocation, blank title fallback, 2 MB limit, and clean delete", async () => {
     const service = createDocService(createMemoryStore());
     await service.createDoc({ slug: "internal-plan", title: "Plan", content: "<p>Secret</p>" });
@@ -286,6 +319,9 @@ describe("doc-service", () => {
       () => service.getDoc("internal-plan", { isPrivileged: false, shareKey: rotated.shareKey }),
       { status: 404 }
     );
+
+    await assert.rejects(service.updateDocSettings("internal-plan", { rotateShareKey: true }),
+      { status: 409, code: "NOT_SHARED" });
 
     // Enforce 2 MB payload limit
     await assert.rejects(
@@ -361,5 +397,107 @@ describe("github-store", () => {
         return true;
       }
     );
+  });
+});
+
+describe("workbench", () => {
+  it("fails closed on malformed grants and rejects unrestricted wildcard patterns", () => {
+    const sha256 = crypto.createHash("sha256").update("scoped").digest("hex");
+    const req = { headers: { authorization: "Bearer scoped" } };
+    for (const DOC_ACCESS_JSON of ["{", "{}", JSON.stringify([{ role: "editor", documents: ["*"], sha256 }])]) {
+      const auth = getAuthContext(req, { DOC_ACCESS_JSON });
+      assert.ok(!auth.member && !auth.isPrivileged);
+    }
+  });
+
+  it("isolates a legacy URL and independently expiring snapshot links", async () => {
+    let time = "2026-01-01T00:00:00Z";
+    const service = createDocService(createMemoryStore(), { now: () => time });
+    const slug = "review";
+    const legacy = await service.createDoc({ slug, content: "one", visibility: "shared" });
+    const expiresAt = "2026-01-02T00:00:00Z";
+    const patch = link => service.updateDocSettings(slug, { link });
+    for (const version of [undefined, true, "1.0", -1]) {
+      await assert.rejects(patch({ action: "create", version }), { status: 400 });
+    }
+    await assert.rejects(patch({ action: "create", version: 1, expiresAt: time }), { status: 400 });
+    const result = await patch({ action: "create", version: 1, label: "Client A", expiresAt });
+    const pin = result.links.at(-1);
+    const key = link => new URL(link.url, "https://example.org").searchParams.get("s");
+    const read = link => service.getDoc(slug, { shareKey: key(link) });
+    assert.equal(result.shareUrl, legacy.shareUrl);
+    await service.addVersion(slug, { content: "two", note: "internal", title: "Unpublished title" });
+    assert.equal((await read(legacy.links[0])).latest, 2);
+    const guest = await read(pin);
+    assert.equal(guest.latest, 1);
+    assert.doesNotMatch(JSON.stringify(guest), /links|shareKey|Client A|internal|Unpublished title/);
+    await assert.rejects(service.getVersionContent(slug, 2, { shareKey: key(pin) }), { status: 404 });
+    const rotated = (await patch({ action: "rotate", id: pin.id })).links.at(-1);
+    await assert.rejects(read(pin), { status: 404 });
+    assert.equal((await read(rotated)).latest, 1);
+    assert.equal((await service.listDocs())[0].linkCount, 2);
+    const updated = await patch({ action: "revoke", id: "default" });
+    assert.equal(updated.fullHistoryShared, false);
+    await assert.rejects(read(legacy.links[0]), { status: 404 });
+    assert.equal((await read(rotated)).latest, 1);
+    time = expiresAt;
+    await assert.rejects(read(rotated), { status: 404 });
+    await assert.rejects(service.getVersionContent(slug, 1, { shareKey: key(rotated) }), { status: 404 });
+    assert.equal((await service.listDocs())[0].visibility, "private");
+    const all = (await patch({ action: "create", version: null })).links.at(-1);
+    assert.equal((await read(all)).latest, 2);
+    await service.updateDocSettings(slug, { visibility: "private" });
+    await assert.rejects(read(all), { status: 404 });
+  });
+
+  it("guards state writes and keeps data separate from versions and replacement documents", async () => {
+    const service = createDocService(createMemoryStore());
+    const slug = "checklist";
+    const create = () => service.createDoc({ slug, content: "app" });
+    await create();
+    const state = input => service.appState(slug, input);
+    assert.deepEqual(await state(), { revision: 0, data: null });
+    assert.deepEqual(await state({ revision: 0, data: [true] }), { revision: 1, data: [true] });
+    await assert.rejects(state({ revision: 0, data: [] }), { status: 409 });
+    await assert.rejects(state({ revision: 1, data: "x".repeat(65536) }), { status: 413 });
+    assert.equal((await service.getDoc(slug, { isPrivileged: true })).latest, 1);
+    await service.addVersion(slug, { restoreVersion: 1 });
+    assert.deepEqual((await state()).data, [true]);
+    await service.deleteDoc(slug);
+    await create();
+    assert.deepEqual(await state(), { revision: 0, data: null });
+  });
+
+  it("renders Markdown and SVG without interpreting embedded HTML, and preserves source", async () => {
+    const { preview } = await import("../public/_formats.js");
+    const service = createDocService(createMemoryStore());
+    const raw = '<script>alert(1)</script>';
+    const md = preview("# Report\n- **OK**\n" + raw + "\n[x](javascript:bad)", "md");
+    assert.match(md, /<h1>Report<\/h1><ul><li><strong>OK/);
+    assert.doesNotMatch(md, /<script|<a /);
+    assert.doesNotMatch(preview("<svg>" + raw + "</svg>", "svg"), /<svg|<script/);
+    for (const format of ["svg", "md"]) {
+      await service.createDoc({ slug: format, format, content: raw });
+      await assert.rejects(service.addVersion(format, { format: "html", content: raw }), { status: 400 });
+      assert.equal((await service.getVersionContent(format, 1, { isPrivileged: true })).content, raw);
+    }
+  });
+
+  it("only sends requested source and instructions to a configured provider and rejects truncated edits", async () => {
+    const { provider, suggest } = await import("../lib/suggest.mjs");
+    const env = { EDIT_API_URL: "https://provider.example/v1/chat/completions", EDIT_API_KEY: "secret", EDIT_MODEL: "edit" };
+    const input = { content: "# Old", instruction: "Update", format: "md", links: ["private"] };
+    assert.equal(provider({ ...env, EDIT_API_URL: "invalid" }), null);
+    await assert.rejects(suggest(input, {}), { status: 503 });
+    await assert.rejects(suggest({ ...input, content: "ü".repeat(65537) }, env), { status: 413 });
+    const mock = finish_reason => async (url, options) => {
+      assert.equal(url.href, env.EDIT_API_URL);
+      assert.equal(options.headers.Authorization, "Bearer secret");
+      assert.doesNotMatch(options.body, /private|secret/);
+      assert.deepEqual(JSON.parse(JSON.parse(options.body).messages[1].content), { instruction: "Update", source: "# Old" });
+      return Response.json({ choices: [{ finish_reason, message: { content: "```md\n# New\n```" } }] });
+    };
+    assert.equal(await suggest(input, env, mock("stop")), "# New");
+    await assert.rejects(suggest(input, env, mock("length")), { status: 502 });
   });
 });

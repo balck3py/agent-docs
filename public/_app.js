@@ -1,3 +1,10 @@
+import { pageScroller } from "./_scroll.js";
+import { preview } from "./_formats.js";
+import { sharing } from "./_links.js";
+import { connectData } from "./_data.js";
+import { downloadHtml, printPdf } from "./_download.js";
+import { readerSettings, watchVersions } from "./_reading.js";
+
 const pageType = document.body?.dataset?.page;
 let toastTimer = null;
 
@@ -10,15 +17,6 @@ function showToast(msg) {
   toastTimer = setTimeout(() => {
     el.hidden = true;
   }, 2400);
-}
-
-async function copyText(text, label = "Link copied") {
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast(label);
-  } catch {
-    showToast("Copy failed — select from address bar");
-  }
 }
 
 function formatTime(iso) {
@@ -47,6 +45,7 @@ async function apiJson(url, options = {}) {
   if (!res.ok) {
     const err = new Error(data?.error?.message || `HTTP ${res.status}`);
     err.status = res.status;
+    err.code = data?.error?.code;
     throw err;
   }
   return data;
@@ -76,9 +75,21 @@ async function initDashboard() {
   const logoutBtn = document.getElementById("logout-btn");
 
   let allDocs = [];
+  let role, readOnly;
+  const create = document.getElementById("new-document");
+  let openTemplates;
+  create.onclick = () => withBusy(create, async () => {
+    if (!openTemplates) {
+      const { initTemplates } = await import("./_templates.js");
+      openTemplates = initTemplates(apiJson);
+    }
+    openTemplates();
+  });
 
   async function refreshDocs() {
     const data = await apiJson("/api/docs");
+    readOnly = data.readOnly;
+    document.getElementById("new-document").hidden = readOnly || role === "reader";
     allDocs = data.docs || [];
     renderList();
   }
@@ -92,7 +103,7 @@ async function initDashboard() {
       ? allDocs.filter((d) => d.id.toLowerCase().includes(q) || (d.title || "").toLowerCase().includes(q))
       : allDocs;
 
-    countEl.textContent = `${filtered.length} document${filtered.length === 1 ? "" : "s"}`;
+    countEl.textContent = `${filtered.length} document${filtered.length === 1 ? "" : "s"}${readOnly ? " · Read only" : ""}`;
     listEl.replaceChildren();
     emptyEl.hidden = filtered.length > 0;
 
@@ -113,8 +124,9 @@ async function initDashboard() {
 
       const badge = document.createElement("span");
       badge.className = `badge ${doc.visibility === "shared" ? "badge-shared" : "badge-private"}`;
-      badge.textContent = doc.visibility === "shared" ? "Shared" : "Private";
+      badge.textContent = doc.visibility === "shared" ? (doc.shareVersion ? `Shared · v${doc.shareVersion}` : "Shared · All") : "Private";
 
+      if (doc.linkCount) badge.textContent = "Shared · " + doc.linkCount;
       titleLine.append(link, badge);
 
       const sub = document.createElement("div");
@@ -132,54 +144,26 @@ async function initDashboard() {
       const actions = document.createElement("div");
       actions.className = "doc-actions";
 
-      const toggleBtn = document.createElement("button");
-      toggleBtn.className = "btn btn-sm";
-      toggleBtn.type = "button";
-      toggleBtn.textContent = doc.visibility === "shared" ? "Make Private" : "Share";
-      toggleBtn.addEventListener("click", () =>
-        withBusy(toggleBtn, async () => {
-          const nextVis = doc.visibility === "shared" ? "private" : "shared";
-          const updated = await apiJson(`/api/docs/${encodeURIComponent(doc.id)}`, {
-            method: "PATCH",
-            body: JSON.stringify({ visibility: nextVis }),
-          });
-          if (updated.shareUrl) {
-            await copyText(updated.shareUrl, "Shared — link copied");
-          } else {
-            showToast("Set to private (share links revoked)");
-          }
-          await refreshDocs();
-        })
-      );
-
-      actions.append(toggleBtn);
-
+      if (role !== "owner" || readOnly) {
+        row.append(info);
+        listEl.append(row);
+        continue;
+      }
+      const manage = document.createElement("a");
+      manage.className = "btn btn-sm";
+      manage.href = link.href + "#share";
+      manage.textContent = doc.visibility === "shared" ? "Manage links" : "Share";
+      actions.append(manage);
       if (doc.visibility === "shared") {
-        const copyShareBtn = document.createElement("button");
-        copyShareBtn.className = "btn btn-sm btn-ghost";
-        copyShareBtn.type = "button";
-        copyShareBtn.textContent = "Copy Share";
-        copyShareBtn.addEventListener("click", () =>
-          withBusy(copyShareBtn, async () => {
-            const meta = await apiJson(`/api/docs/${encodeURIComponent(doc.id)}?meta=1`);
-            if (meta.shareUrl) await copyText(meta.shareUrl, "Share link copied");
-          })
-        );
-
-        const rotateBtn = document.createElement("button");
-        rotateBtn.className = "btn btn-sm btn-ghost";
-        rotateBtn.type = "button";
-        rotateBtn.textContent = "Rotate";
-        rotateBtn.addEventListener("click", () =>
-          withBusy(rotateBtn, async () => {
-            const updated = await apiJson(`/api/docs/${encodeURIComponent(doc.id)}`, {
-              method: "PATCH",
-              body: JSON.stringify({ rotateShareKey: true }),
-            });
-            if (updated.shareUrl) await copyText(updated.shareUrl, "New share link copied");
-          })
-        );
-        actions.append(copyShareBtn, rotateBtn);
+        const stop = document.createElement("button");
+        stop.className = "btn btn-sm btn-ghost";
+        stop.textContent = "Revoke all";
+        stop.onclick = () => withBusy(stop, async () => {
+          if (!confirm("Revoke every active link for " + doc.title + "?")) return;
+          await apiJson("/api/docs/" + doc.id, { method: "PATCH", body: JSON.stringify({ visibility: "private" }) });
+          await refreshDocs();
+        });
+        actions.append(stop);
       }
 
       const delBtn = document.createElement("button");
@@ -212,11 +196,15 @@ async function initDashboard() {
   async function checkSession() {
     const auth = await apiJson("/api/auth");
     if (auth.authenticated) {
+      role = auth.role;
       loginCard.hidden = true;
       docsSection.hidden = false;
       controls.hidden = false;
       await refreshDocs();
     } else {
+      allDocs = [];
+      searchInput.value = "";
+      renderList();
       loginCard.hidden = false;
       docsSection.hidden = true;
       controls.hidden = true;
@@ -255,224 +243,283 @@ async function initDashboard() {
 /* ==================== Viewer ==================== */
 
 async function initViewer() {
-  const match = /^\/([a-z0-9-]+)\.html$/.exec(window.location.pathname);
-  const params = new URLSearchParams(window.location.search);
-  const slug = match ? match[1] : params.get("id");
-  const shareKey = params.get("s");
-  const requestedVer = params.get("v") ? Number(params.get("v")) : null;
+  const el = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const slug = location.pathname.match(/^\/([a-z0-9-]+)\.html$/)?.[1] || params.get("id");
+  const endpoint = "/api/docs/" + encodeURIComponent(slug);
+  const key = params.get("s");
+  const query = key ? "?s=" + encodeURIComponent(key) : "";
+  const frame = el("doc-frame"), panel = el("history-panel"), dialog = el("sharing");
+  const menu = el("download-menu");
+  const display = pageScroller(frame, el("workbench"));
+  let meta, active, html, loadId = 0;
+  const cache = new Map();
+  const settings = readerSettings(setWidth);
+  const refreshNotice = watchVersions({
+    current: () => meta,
+    check: () => apiJson(endpoint + (query ? query + "&" : "?") + "meta=1&check=1"),
+    open: () => openDocument(null),
+    showToast,
+  });
 
-  const pill = document.getElementById("version-pill");
-  const pillToggle = document.getElementById("pill-toggle");
-  const pillMenu = document.getElementById("pill-menu");
-  const pillSlug = document.getElementById("pill-slug");
-  const pillVer = document.getElementById("pill-ver");
-  const menuTitle = document.getElementById("menu-title");
-  const menuVisibility = document.getElementById("menu-visibility");
-  const versionList = document.getElementById("version-list");
-  const ownerBar = document.getElementById("owner-bar");
-  const shareToggleBtn = document.getElementById("viewer-share-toggle");
-  const copyShareBtn = document.getElementById("viewer-copy-share");
-  const rotateShareBtn = document.getElementById("viewer-rotate-share");
-  const stateOverlay = document.getElementById("viewer-state");
-  const stateHeading = document.getElementById("state-heading");
-  const stateMessage = document.getElementById("state-message");
-  const viewerLoginForm = document.getElementById("viewer-login-form");
-  const viewerLoginError = document.getElementById("viewer-login-error");
-  const frame = document.getElementById("doc-frame");
-
-  const versionCache = new Map();
-  let currentMeta = null;
-  let activeVersion = null;
-
-  function showState(heading, message, { allowLogin = false } = {}) {
-    stateHeading.textContent = heading;
-    stateMessage.textContent = message;
-    viewerLoginForm.hidden = !allowLogin;
-    stateOverlay.hidden = false;
-    pill.hidden = true;
+  function toggleHistory(open) {
+    panel.hidden = !open;
+    el("history").setAttribute("aria-expanded", String(open));
   }
 
-  function updateHistoryUrl(ver) {
-    const nextUrl = new URL(window.location.href);
-    if (ver === currentMeta.latest) {
-      nextUrl.searchParams.delete("v");
-    } else {
-      nextUrl.searchParams.set("v", String(ver));
-    }
-    history.replaceState(null, "", nextUrl.toString());
+  async function snapshot(version) {
+    if (cache.has(version)) return cache.get(version);
+    const res = await fetch(endpoint + "/v/" + version + query, { cache: "no-store" });
+    if (!res.ok) throw new Error("Unable to open v" + version + ". Check access and refresh.");
+    return res.text();
   }
 
-  async function renderVersion(ver) {
-    activeVersion = ver;
-    const isLatest = ver === currentMeta.latest;
-    pillVer.textContent = isLatest ? `v${ver} · Latest` : `v${ver}`;
-    updateHistoryUrl(ver);
-    renderVersionMenu();
-
-    let html = versionCache.get(ver);
-    if (html === undefined) {
-      const qs = shareKey ? `?s=${encodeURIComponent(shareKey)}` : "";
-      const res = await fetch(`/api/docs/${encodeURIComponent(slug)}/v/${ver}${qs}`, {
-        credentials: "same-origin",
-      });
-      if (!res.ok) {
-        showToast(`Failed to load v${ver}`);
-        return;
-      }
-      html = await res.text();
-      versionCache.set(ver, html);
-    }
-    if (activeVersion !== ver) return;
-    frame.srcdoc = html;
-  }
-
-  function renderVersionMenu() {
-    menuTitle.textContent = currentMeta.title || currentMeta.id;
-    menuVisibility.textContent = currentMeta.visibility === "shared" ? "Shared" : "Private";
-    menuVisibility.className = `badge ${currentMeta.visibility === "shared" ? "badge-shared" : "badge-private"}`;
-
-    versionList.replaceChildren();
-    const sorted = [...(currentMeta.versions || [])].sort((a, b) => b.v - a.v);
-    for (const item of sorted) {
+  function renderHistory() {
+    refreshNotice();
+    const pinned = !meta.isOwner && !meta.member && meta.shareVersion;
+    const label = pinned ? "Shared · v" + meta.shareVersion : "Shared";
+    el("visibility").textContent = meta.visibility === "private" ? "Private" : label;
+    el("visibility").className = "badge badge-" + meta.visibility;
+    el("doc-title").textContent = meta.title;
+    el("history").title = "/" + slug + ".html";
+    el("revision").textContent = "v" + active + (pinned ? " · Pinned" : active === meta.latest ? " · Latest" : "");
+    el("dashboard").hidden = !meta.isOwner && !meta.member;
+    el("share").hidden = !meta.isOwner;
+    el("duplicate").hidden = !meta.writable;
+    el("restore").hidden = !meta.writable || active === meta.latest;
+    el("restore").textContent = "Restore v" + active + " as a new version";
+    el("version-list").replaceChildren();
+    for (const item of [...meta.versions].reverse()) {
       const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `version-item${item.v === activeVersion ? " active" : ""}`;
-      btn.setAttribute("role", "menuitem");
-
-      const top = document.createElement("div");
+      btn.className = "version-item" + (item.v === active ? " active" : "");
+      btn.setAttribute("aria-current", String(item.v === active));
+      const top = document.createElement("span");
       top.className = "version-item-top";
-      const verLabel = document.createElement("span");
-      verLabel.textContent = item.v === currentMeta.latest ? `v${item.v} (Latest)` : `v${item.v}`;
-      const timeLabel = document.createElement("span");
-      timeLabel.className = "muted";
-      timeLabel.textContent = formatTime(item.at);
-      top.append(verLabel, timeLabel);
-
-      const note = document.createElement("div");
+      top.textContent = "v" + item.v + (pinned ? " · Pinned" : item.v === meta.latest ? " · Latest" : "");
+      const time = document.createElement("span");
+      time.className = "muted";
+      time.textContent = formatTime(item.at);
+      top.append(time);
+      const note = document.createElement("span");
       note.className = "version-item-note";
       note.textContent = item.note || item.file;
-
       btn.append(top, note);
-      btn.addEventListener("click", async () => {
-        pillMenu.hidden = true;
-        pillToggle.setAttribute("aria-expanded", "false");
-        await renderVersion(item.v);
-      });
-      versionList.append(btn);
-    }
-
-    if (currentMeta.isOwner) {
-      ownerBar.hidden = false;
-      const isShared = currentMeta.visibility === "shared";
-      shareToggleBtn.textContent = isShared ? "Make Private" : "Share";
-      copyShareBtn.hidden = !isShared;
-      rotateShareBtn.hidden = !isShared;
-    } else {
-      ownerBar.hidden = true;
+      btn.onclick = () => {
+        toggleHistory(false);
+        el("history").focus();
+        if (active !== item.v) selectVersion(item.v).catch(err => showToast(err.message));
+      };
+      el("version-list").append(btn);
     }
   }
+
+  // Initial view and explicit updates get content and authorized metadata in
+  // one request. Later history switches need only a single raw snapshot.
+  async function openDocument(requested) {
+    const request = ++loadId;
+    const args = new URLSearchParams(query);
+    if (requested) args.set("v", requested);
+    let doc;
+    try {
+      doc = await apiJson(endpoint + (args.size ? "?" + args : ""));
+    } catch (err) {
+      if (!requested || err.code !== "VERSION_NOT_FOUND") throw err;
+      doc = await apiJson(endpoint + query);
+    }
+    if (request !== loadId) return;
+    if (meta && doc.createdAt !== meta.createdAt) cache.clear();
+    const { content, ...details } = doc;
+    meta = details;
+    document.title = meta.title + " · Agent Docs";
+    showVersion(doc.version, content);
+  }
+
+  async function selectVersion(version) {
+    const request = ++loadId;
+    el("workbench").inert = true;
+    try {
+      const next = await snapshot(version);
+      if (request === loadId) showVersion(version, next);
+    } finally {
+      el("workbench").inert = false;
+    }
+  }
+
+  function showVersion(version, content) {
+    active = version;
+    html = content;
+    if (!key && !cache.has(version)) {
+      if (cache.size >= 4) cache.delete(cache.keys().next().value);
+      cache.set(version, content);
+    }
+    const url = new URL(location.href);
+    if (active === meta.latest) url.searchParams.delete("v");
+    else url.searchParams.set("v", active);
+    history.replaceState(null, "", url);
+    renderHistory();
+    // Never parse document HTML on the host origin.
+    display(preview(html, meta.format), meta, version);
+    resetData();
+    el("data-bar").hidden = !meta.writable || active !== meta.latest || meta.format !== "html" || !html.includes("data-agent-state");
+    el("stage").hidden = false;
+  }
+
+  function setWidth(width) {
+    el("stage").dataset.width = width;
+    for (const button of el("layouts").children) {
+      button.setAttribute("aria-pressed", String(button.dataset.width === width));
+    }
+  }
+  for (const button of el("layouts").children) {
+    button.onclick = () => settings.choose(button.dataset.width);
+  }
+
+  function toggleDownloads(open) {
+    menu.hidden = !open;
+    el("download").setAttribute("aria-expanded", String(open));
+  }
+  function closeMenus() {
+    toggleHistory(false);
+    toggleDownloads(false);
+  }
+  el("history").onclick = () => toggleHistory(panel.hidden);
+  el("download").onclick = () => toggleDownloads(menu.hidden);
+  document.addEventListener("click", event => {
+    if (!event.target.closest(".identity")) toggleHistory(false);
+    if (!event.target.closest(".downloads")) toggleDownloads(false);
+  });
+  window.addEventListener("blur", closeMenus);
+  document.addEventListener("focusin", event => {
+    if (!event.target.closest(".downloads")) toggleDownloads(false);
+    if (!event.target.closest(".identity")) toggleHistory(false);
+  });
+
+  function setToolbarHidden(hidden) {
+    closeMenus();
+    el("workbench").hidden = hidden;
+    el("show-toolbar").hidden = !hidden;
+  }
+  function toggleToolbar() {
+    const hidden = !el("workbench").hidden;
+    setToolbarHidden(hidden);
+    settings.rememberToolbarHidden(hidden);
+    el(hidden ? "show-toolbar" : "hide-toolbar").focus({ preventScroll: true });
+  }
+  el("hide-toolbar").onclick = toggleToolbar;
+  el("show-toolbar").onclick = toggleToolbar;
+
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+    if (!menu.hidden) {
+      toggleDownloads(false);
+      el("download").focus();
+    } else if (!panel.hidden) {
+      toggleHistory(false);
+      el("history").focus();
+    } else if (!el("show-toolbar").hidden) toggleToolbar();
+  });
+
+  el("download-html").onclick = () => {
+    toggleDownloads(false);
+    downloadHtml(preview(html, meta.format), slug + "-v" + active);
+  };
+  el("download-pdf").onclick = () => {
+    toggleDownloads(false);
+    printPdf(preview(html, meta.format), showToast);
+  };
+
+  el("duplicate").onclick = () => {
+    toggleHistory(false);
+    el("copy-error").textContent = "";
+    el("new-title").value = ("Copy of " + meta.title).slice(0, 160);
+    el("new-slug").value = "";
+    el("remix-note").textContent = "Start at v1 using the source from v" + active + ". History and links stay with the original.";
+    el("remix").showModal();
+    el("new-slug").focus();
+  };
+  el("remix-form").onsubmit = async event => {
+    event.preventDefault();
+    const button = el("create-copy");
+    if (button.disabled) return;
+    button.disabled = true;
+    el("copy-error").textContent = "";
+    try {
+      const doc = await apiJson("/api/docs", {
+        method: "POST",
+        body: JSON.stringify({
+          slug: el("new-slug").value,
+          title: el("new-title").value,
+          visibility: "private",
+          format: meta.format, content: html,
+        }),
+      });
+      location.assign("/" + encodeURIComponent(doc.id) + ".html");
+    } catch (err) {
+      el("copy-error").textContent = err.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  el("restore").onclick = () => withBusy(el("restore"), async () => {
+    const target = active;
+    const baseVersion = meta.latest;
+    if (!confirm("Copy v" + target + " into v" + (baseVersion + 1) + "? All previous versions will remain.")) return;
+    toggleHistory(false);
+    const result = await apiJson(endpoint, {
+      method: "PUT",
+      body: JSON.stringify({ restoreVersion: target, baseVersion }),
+    });
+    meta = result;
+    await selectVersion(result.version);
+    showToast("Restored v" + target + " as v" + result.version);
+  });
+
+  const current = () => ({ meta, html, active, slug });
+  const resetData = connectData({ frame, endpoint, apiJson, current });
+  el("share").onclick = sharing({ dialog, current, endpoint, apiJson, update(result) {
+    meta = result;
+    renderHistory();
+  } });
 
   async function loadDoc() {
-    if (!slug) {
-      showState("Not Found", "Invalid document URL.");
-      return;
-    }
-    const qs = new URLSearchParams({ meta: "1" });
-    if (shareKey) qs.set("s", shareKey);
     try {
-      currentMeta = await apiJson(`/api/docs/${encodeURIComponent(slug)}?${qs.toString()}`);
-    } catch (err) {
-      if (err.status === 404 && !shareKey) {
-        const auth = await apiJson("/api/auth").catch(() => ({ authenticated: false }));
-        if (!auth.authenticated) {
-          showState("Private Document", "Sign in with your owner token to view this document.", { allowLogin: true });
-          return;
-        }
+      if (!slug) throw new Error("Invalid document URL");
+      const requested = Number(params.get("v"));
+      await openDocument(Number.isSafeInteger(requested) && requested > 0 ? requested : null);
+      el("viewer-state").hidden = true;
+      const manageLinks = meta.isOwner && location.hash === "#share";
+      setToolbarHidden(!manageLinks && settings.toolbarHidden());
+      if (manageLinks) {
+        history.replaceState(null, "", location.pathname + location.search);
+        el("share").click();
       }
-      showState("404 · Not Found", "This document does not exist or your access link has been revoked.");
-      return;
+    } catch (err) {
+      const login = err.status === 404 && !key && !(await apiJson("/api/auth").catch(() => ({}))).authenticated;
+      el("state-heading").textContent = login ? "Private document" : "Document unavailable";
+      el("state-message").textContent = login ? "Sign in with your owner password or team access token." : err.message;
+      el("viewer-login-form").hidden = !login;
+      el("viewer-state").hidden = false;
+    } finally {
+      el("loading").hidden = true;
     }
-
-    document.title = currentMeta.title ? `${currentMeta.title} · Agent Docs` : `${slug} · Agent Docs`;
-    stateOverlay.hidden = true;
-    pill.hidden = false;
-    pillSlug.textContent = `/${currentMeta.id}.html`;
-
-    const validRequested =
-      requestedVer && (currentMeta.versions || []).some((v) => v.v === requestedVer)
-        ? requestedVer
-        : currentMeta.latest;
-    await renderVersion(validRequested);
   }
 
-  pillToggle.addEventListener("click", () => {
-    const nextOpen = pillMenu.hidden;
-    pillMenu.hidden = !nextOpen;
-    pillToggle.setAttribute("aria-expanded", String(nextOpen));
-  });
-
-  document.addEventListener("click", (e) => {
-    if (!pill.contains(e.target)) {
-      pillMenu.hidden = true;
-      pillToggle.setAttribute("aria-expanded", "false");
-    }
-  });
-
-  shareToggleBtn.addEventListener("click", () =>
-    withBusy(shareToggleBtn, async () => {
-      const nextVis = currentMeta.visibility === "shared" ? "private" : "shared";
-      currentMeta = await apiJson(`/api/docs/${encodeURIComponent(slug)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ visibility: nextVis }),
-      });
-      renderVersionMenu();
-      if (currentMeta.shareUrl) {
-        await copyText(currentMeta.shareUrl, "Shared — link copied");
-      } else {
-        showToast("Set to private");
-      }
-    })
-  );
-
-  copyShareBtn.addEventListener("click", () =>
-    withBusy(copyShareBtn, async () => {
-      if (currentMeta?.shareUrl) await copyText(currentMeta.shareUrl, "Share link copied");
-    })
-  );
-
-  rotateShareBtn.addEventListener("click", () =>
-    withBusy(rotateShareBtn, async () => {
-      currentMeta = await apiJson(`/api/docs/${encodeURIComponent(slug)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ rotateShareKey: true }),
-      });
-      renderVersionMenu();
-      if (currentMeta.shareUrl) await copyText(currentMeta.shareUrl, "New share link copied");
-    })
-  );
-
-  viewerLoginForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    viewerLoginError.hidden = true;
-    const input = document.getElementById("viewer-owner-token");
+  el("viewer-login-form").onsubmit = async event => {
+    event.preventDefault();
+    const input = el("viewer-owner-token");
+    el("viewer-login-error").hidden = true;
     try {
-      await apiJson("/api/auth", {
-        method: "POST",
-        body: JSON.stringify({ token: input.value }),
-      });
+      await apiJson("/api/auth", { method: "POST", body: JSON.stringify({ token: input.value }) });
       input.value = "";
       await loadDoc();
     } catch (err) {
-      viewerLoginError.textContent = err.message;
-      viewerLoginError.hidden = false;
+      el("viewer-login-error").textContent = err.message;
+      el("viewer-login-error").hidden = false;
     }
-  });
-
+  };
   await loadDoc();
 }
 
-if (pageType === "dashboard") {
-  initDashboard().catch((err) => showToast(err.message));
-} else if (pageType === "viewer") {
-  initViewer().catch((err) => showToast(err.message));
-}
+if (pageType === "dashboard") initDashboard().catch(err => showToast(err.message));
+if (pageType === "viewer") initViewer().catch(err => showToast(err.message));
