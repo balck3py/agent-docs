@@ -4,22 +4,28 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
+    <link rel="modulepreload" href="/_palette.js">
+    <script type="module" src="/_theme.js"></script>
     <title>Agent Docs</title>
     <link rel="stylesheet" href="/_app.css" />
+    <link rel="stylesheet" href="/_library.css" />
   </head>
   <body data-page="dashboard">
-    <header class="topbar">
+    <header class="topbar" id="sign-in-header" hidden>
       <div class="brand">
         <span class="brand-dot" aria-hidden="true"></span>
         <span>Agent Docs</span>
       </div>
-      <div class="topbar-actions" id="dashboard-controls" hidden>
-        <input id="search-input" class="input search-input" type="search" placeholder="Filter by title or slug..." aria-label="Filter documents" />
-        <button id="logout-btn" class="btn btn-ghost" type="button">Sign Out</button>
-      </div>
+      <label class="theme-picker" title="Appearance">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
+        <span>Appearance</span>
+        <select data-theme-picker aria-label="Appearance">
+          <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+        </select>
+      </label>
     </header>
 
-    <main class="container">
+    <main class="container" id="library-page">
       <section id="login-card" class="card login-card" hidden>
         <h1>Sign in</h1>
         <p class="muted">Enter your owner password or team access token.</p>
@@ -30,23 +36,126 @@
         </form>
       </section>
 
-      <section id="docs-section" hidden>
-        <div class="section-head">
-          <h2>Documents</h2>
-          <button id="new-document" class="btn btn-primary" hidden>+ New document</button>
-          <span id="doc-count" class="muted"></span>
+      <section id="docs-section" hidden aria-labelledby="library-heading">
+        <div class="library-head">
+          <h1 id="library-heading">Your library</h1>
+          <label class="library-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input id="search-input" type="search" placeholder="Search" aria-label="Search by title or slug" autocomplete="off" aria-keyshortcuts="/">
+            <kbd>/</kbd>
+          </label>
+          <label class="theme-picker" title="Appearance">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
+            <span>Appearance</span>
+            <select data-theme-picker aria-label="Appearance">
+              <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+            </select>
+          </label>
+          <button id="logout-btn" class="icon-button" aria-label="Sign out" title="Sign out">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5"/></svg>
+          </button>
         </div>
-        <div id="docs-list" class="doc-list"></div>
-        <p id="empty-state" class="card muted empty-state" hidden>
-          No documents match this view.
-        </p>
+        <div class="library-nav">
+          <div class="library-tabs" role="group" aria-label="Access">
+            <button data-filter="all" aria-pressed="true">All documents</button>
+            <button data-filter="private" aria-pressed="false">Private</button>
+            <button data-filter="shared" aria-pressed="false">Shared</button>
+          </div>
+          <div class="library-tools">
+            <label class="library-select">
+              <span id="format-name">All formats</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              <select id="format" aria-label="Filter by format">
+                <option value="all">All formats</option><option value="html">HTML</option>
+                <option value="md">Markdown</option><option value="svg">SVG</option>
+              </select>
+            </label>
+            <div class="view-switch" role="group" aria-label="Library view">
+              <button data-view="grid" class="icon-button" title="Grid view" aria-label="Grid view" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+              </button>
+              <button data-view="list" class="icon-button" title="List view" aria-label="List view" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h1m5 0h12M3 12h1m5 0h12M3 19h1m5 0h12"/></svg>
+              </button>
+            </div>
+            <label class="library-select icon-button" id="sort-control" title="Sort by last updated">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 12h12M9 19h6"/></svg>
+              <select id="sort" aria-label="Sort documents">
+                <option value="updatedAt">Last updated</option><option value="createdAt">Date created</option><option value="title">Title A–Z</option>
+              </select>
+            </label>
+            <button id="new-document" hidden>New <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+        </div>
+        <section id="starters" aria-labelledby="starter-heading" hidden>
+          <h2 id="starter-heading">Make something new</h2>
+          <div class="starter-row">
+            <button data-template="blank.html">
+              <span class="tile page-tile"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M9 3h12l8 8v18q0 4-4 4H9q-3 0-3-4V7q0-4 3-4ZM20 3v7q0 3 3 3h6"/></svg></span>Document
+            </button>
+            <button data-template="pitch-deck.html">
+              <span class="tile slides-tile"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M2 4h32M5 4v17q0 5 5 5h16q5 0 5-5V4M18 26l-6 7m6-7 6 7"/></svg></span>Slides
+            </button>
+            <button data-template="flow.svg">
+              <span class="tile flow-tile"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="12" width="11" height="12" rx="3"/><rect x="23" y="3" width="10" height="10" rx="3"/><rect x="23" y="23" width="10" height="10" rx="3"/><path d="M14 18h4m5-10h-2q-3 0-3 3v14q0 3 3 3h2"/></svg></span>Diagram
+            </button>
+            <button data-template="" aria-label="More templates" title="More templates"><span class="tile more-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></span></button>
+          </div>
+        </section>
+        <div class="library-status">
+          <span id="doc-count" role="status"></span>
+          <button id="clear-filters" hidden>Clear filters</button>
+        </div>
+        <div id="docs-list" class="library-items" data-mode="grid"></div>
+        <p id="empty-state" hidden></p>
+        <button id="retry-library" hidden>Try again</button>
       </section>
     </main>
-
+    <div id="doc-menu" role="group" aria-label="Document actions" hidden>
+      <a id="open-doc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h7v7m0-7L9 15M9 5H4v15h15v-5"/></svg>Open document</a>
+      <button id="rename-doc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 13-13 4 4L8 20l-5 1ZM14 6l4 4"/></svg>Rename</button>
+      <a id="copy-doc"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 15H3V3h12v1"/></svg>Duplicate</a>
+      <button id="copy-address"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14l4-4m-6 1-2 2a4 4 0 0 0 6 6l2-2m-4-10 2-2a4 4 0 0 1 6 6l-2 2"/></svg>Copy link</button>
+      <a id="manage-doc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M6 10H3v11h18V10h-3"/></svg><span>Share</span></a>
+      <button id="stop-sharing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10 6l2-2a5 5 0 0 1 7 7l-1 1M6 12l-1 1a5 5 0 0 0 7 7l2-2"/></svg>Revoke all links</button>
+      <button id="delete-doc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 5v6m4-6v6"/></svg>Delete</button>
+    </div>
+    <template id="library-item">
+      <article class="library-item">
+        <a class="document-link">
+          <div class="cover" aria-hidden="true">
+            <div class="fallback"><svg viewBox="0 0 36 36"><path d="M9 3h12l8 8v18q0 4-4 4H9q-3 0-3-4V7q0-4 3-4ZM20 3v7q0 3 3 3h6"/></svg><span></span></div>
+          </div>
+          <div class="caption">
+            <strong></strong>
+            <span class="metadata"><time></time><span class="revision"></span><span class="access-icon"></span></span>
+          </div>
+        </a>
+        <button class="item-actions icon-button" aria-expanded="false" aria-controls="doc-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.2m6.7 0h.2m6.7 0h.2"/></svg></button>
+      </article>
+    </template>
+    <dialog id="confirm-action" aria-labelledby="confirm-heading">
+      <h2 id="confirm-heading"></h2>
+      <p id="confirm-detail"></p>
+      <p id="confirm-error" class="error-text" role="alert"></p>
+      <div>
+        <button class="btn" id="cancel-action" autofocus>Cancel</button>
+        <button class="btn" id="confirm-button"></button>
+      </div>
+    </dialog>
+    <dialog id="rename" aria-labelledby="rename-heading">
+      <h2 id="rename-heading">Rename document</h2>
+      <form id="rename-form">
+        <label>Title<input id="rename-title" class="input" required maxlength="160"></label>
+        <p class="muted">The document link stays the same.</p>
+        <p id="rename-error" class="error-text" role="alert"></p>
+        <div><button class="btn" type="button" id="cancel-rename">Cancel</button> <button class="btn btn-primary">Save</button></div>
+      </form>
+    </dialog>
     <dialog id="templates" aria-labelledby="templates-title">
       <form method="dialog"><button class="btn btn-ghost" aria-label="Close">✕</button></form>
       <h2 id="templates-title">Start a document</h2>
-      <p class="muted">Choose a starting point. Your copy is private until you share it.</p>
+      <p class="muted" id="template-intro">Choose a starting point. Your copy is private until you share it.</p>
       <div class="template-grid">
         <div id="template-list"></div>
         <iframe id="template-preview" title="Template preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
@@ -56,9 +165,10 @@
         <label>Slug<input id="template-slug" class="input" pattern="[a-z0-9]+(-[a-z0-9]+){0,9}" maxlength="80" required></label>
         <button id="create-template" class="btn btn-primary">Create private copy</button>
       </form>
+      <a class="btn" id="template-download" download hidden>Download template</a>
       <p id="template-error" role="alert" class="error-text"></p>
     </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-    <script type="module" src="/_app.js"></script>
+    <script type="module" src="/_library.js"></script>
   </body>
 </html>

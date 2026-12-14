@@ -13,7 +13,7 @@ Commands:
   guide
       Print the shared Agent Docs authoring skill offline.
   check <file|-> [--format html|md|svg]
-      Check common layout issues locally without uploading.
+      Check common layout and theme issues locally without uploading.
   push <file|-> --slug <slug> [--format html|md|svg] [--title <text>] [--note <text>] [--shared] [--update] [--base <num>]
       Create a new document (v1) or append a new version (--update).
       Use '-' as file path to read source from stdin.

@@ -6,7 +6,7 @@ import { apiRequest, authoringGuide } from "./client.mjs";
 const slug = { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+){0,9}$", maxLength: 80 };
 const version = { type: "integer", minimum: 1 };
 const text = { type: "string" };
-const content = { ...text, description: "Complete file. Author for Fill with fluid width:100%, transparent page background and natural scrolling. Follow the Agent Docs authoring instructions." };
+const content = { ...text, description: "Complete file. Author for Fill with fluid width:100%, transparent page background and natural scrolling. New HTML should declare agent-docs-theme as adaptive and use --ad-* colors. Use original for fixed artwork. Follow the Agent Docs authoring instructions." };
 const note = { ...text, description: "Summarize the actual changes in one short sentence in the document language." };
 const baseVersion = { ...version, description: "Latest revision observed before editing. Re-read on HTTP 409." };
 const tools = new Map();
