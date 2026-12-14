@@ -1,14 +1,16 @@
 <div align="center">
 
+<a href="https://www.agdoc.dev/cn"><img src="./docs/logo.svg" width="88" height="88" alt="Agent Docs"></a>
+
 # Agent Docs
 
-和 AI Agent 一起创作、审阅和分享 HTML、Markdown 与 SVG 文档。
+自托管的 AI 文档发布工具。将 AI 生成的 HTML、Markdown 和 SVG 保存在私有 GitHub 仓库中，追踪每次更新，并用可撤销的链接分享指定版本。
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/运行时依赖-0-0f172a)](#)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 
-[English](./README.md) · [简体中文](./README.zh-CN.md)
+[官方网站](https://www.agdoc.dev/cn) · [English](./README.md) · [简体中文](./README.zh-CN.md)
 
 </div>
 

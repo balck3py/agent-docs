@@ -1,14 +1,16 @@
 <div align="center">
 
+<a href="https://www.agdoc.dev/"><img src="./docs/logo.svg" width="88" height="88" alt="Agent Docs"></a>
+
 # Agent Docs
 
-Create, review and share versioned HTML, Markdown and SVG documents with your AI agents.
+Self-hosted publishing for AI artifacts. Save HTML, Markdown and SVG in a private GitHub repository, track changes and share individual versions with revocable links.
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/Dependencies-0-0f172a)](#)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 
-[English](./README.md) · [简体中文](./README.zh-CN.md)
+[Website](https://www.agdoc.dev/) · [English](./README.md) · [简体中文](./README.zh-CN.md)
 
 </div>
 
