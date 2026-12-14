@@ -68,6 +68,9 @@ describe("agent-docs end-to-end", () => {
     const skill = await fetch(server.url + "/agent-docs/SKILL.md");
     assert.match(skill.headers.get("content-type"), /text\/markdown/);
     assert.equal(await skill.text(), authoringGuide());
+    const description = authoringGuide().match(/^description: (.+)$/m)[1];
+    assert.match(description, /在线文档/);
+    assert.match(description, /共享文档/);
     const offline = async (...args) => (await execFileAsync(process.execPath, [CLI_PATH, ...args], { env: {} })).stdout;
     assert.equal(await offline("guide"), authoringGuide());
     const source = path.join(tmpDir, "layout.html");
@@ -333,6 +336,7 @@ describe("agent-docs end-to-end", () => {
         assert.match(tools.find(t => t.name === name).inputSchema.properties.content.description, /Fill.*transparent/);
       }
       const created = await call("create_document", { slug, content: "first" });
+      assert.equal(created.url, `${server.url}/${slug}.html`);
       assert.equal(created.visibility, "private");
       assert.match(created.warnings[0], /viewport/);
       assert.ok((await call("list_documents", {})).some(doc => doc.id === slug));
@@ -349,14 +353,18 @@ describe("agent-docs end-to-end", () => {
       await call("share_document", { slug, action: "revoke", linkId: review.id });
       const guest = server.url + "/api/docs/" + slug + new URL(review.url).search;
       assert.equal((await fetch(guest)).status, 404);
-      assert.equal((await call("update_document", { slug, content: "second", baseVersion: 1 })).version, 2);
+      const updated = await call("update_document", { slug, content: "second", baseVersion: 1 });
+      assert.equal(updated.version, 2);
+      assert.equal(updated.url, created.url);
       const read = await call("get_document", { slug });
       assert.equal(read.content, "second");
       assert.ok(!("shareUrl" in read || "shareKey" in read));
       assert.equal((await call("list_versions", { slug })).length, 2);
       const conflict = await rpc("tools/call", { name: "update_document", arguments: { slug, baseVersion: 1, content: "stale" } });
       assert.equal(conflict.result.isError, true);
-      assert.equal((await call("restore_version", { slug, version: 1, baseVersion: 2 })).version, 3);
+      const restored = await call("restore_version", { slug, version: 1, baseVersion: 2 });
+      assert.equal(restored.version, 3);
+      assert.equal(restored.url, created.url);
       const bad = await rpc("tools/call", { name: "get_document", arguments: { slug: "../bad" } });
       assert.equal(bad.error.code, -32602);
       assert.equal((await call("share_document", { slug, action: "revoke" })).shareUrl, null);

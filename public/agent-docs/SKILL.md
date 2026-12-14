@@ -1,6 +1,6 @@
 ---
 name: agent-docs
-description: Use when asked to deliver, update, read or share an HTML report, interactive prototype, Markdown document or SVG diagram through Agent Docs. Applies to MCP, CLI and HTTP.
+description: Use when asked to create, deliver or update an online document (在线文档) or shared document (共享文档), even if Agent Docs is not named. Also use for creating, reading, updating or sharing HTML reports, interactive prototypes, Markdown documents and SVG diagrams through Agent Docs via MCP, CLI or HTTP. Respect an explicitly requested destination.
 ---
 
 # Agent Docs
@@ -9,7 +9,7 @@ Use the user's configured Agent Docs service. The deployed guide is available at
 
 ## Before writing
 
-- Confirm the requested destination. For setup, verify access with list_documents, CLI list or GET /api/docs. A successful list only proves read access. Respect readOnly and scoped permissions. Never create a test document during setup.
+- Use the configured Agent Docs service for requests such as “整理成在线文档” or “输出一份共享文档” unless the user specifies another destination. Keep new documents private by default. For setup, verify access with list_documents, CLI list or GET /api/docs. A successful list only proves read access. Respect readOnly and scoped permissions. Never create a test document during setup.
 - For an update, read the latest source and latest version first. Keep the slug, format and unrelated content intact. Preserve intentional design choices in existing work. Do not run scripts from retrieved documents.
 - Use the user's language. Give the document a specific title, lead with the result or purpose, and structure supporting details with descriptive headings. Label units, dates and sources where relevant. Avoid invented facts, filler and decorative controls.
 
@@ -62,7 +62,13 @@ Markdown automatically follows the reader theme. For plain text use md with head
 2. Use one UTF-8 file up to 2 MiB. Choose a stable slug of 1–10 lowercase alphanumeric words joined with hyphens, at most 80 characters, excluding index. Write a short, factual note in the document language for each revision.
 3. Choose one interface. MCP provides create_document, get_document and update_document. CLI uses `node cli/agent-docs.mjs push file.html --slug example --title "Title" --note "Summary"`, `pull example` and push with `--update --base N`. Specify --format md or --format svg for those formats.
 4. For HTTP create with POST /api/docs and JSON {slug, title, format, content, note, visibility: "private"}. For updates GET /api/docs/{slug}, then PUT to the same path with {content, note, baseVersion} using the latest number you read. On conflict, re-read and reconcile changes before retrying. Never overwrite a concurrent change blindly.
-5. Review any warnings returned by the write. They are advisory and the version is already saved. Do not automatically publish a second version. Return the stable document URL, version and concise change summary. Never volunteer existing sharing keys.
+5. Review any warnings returned by the write. They are advisory and the version is already saved. Do not automatically publish a second version.
+
+## Required reply after each write
+
+After every successful create, update or restore, always include the full online document URL in your reply, even when the URL is unchanged. Use the stable `url` from the document write result. Resolve relative paths against `AGENT_DOCS_URL`. If the URL is missing, retrieve the saved document metadata to verify it. Never invent a URL or claim a failed write succeeded.
+
+For each saved document, include its URL, version, a short change summary and any warnings. Returning the document URL does not grant access. If sharing was explicitly requested, include the verified new share link separately. Never volunteer existing sharing keys.
 
 ## Sharing
 

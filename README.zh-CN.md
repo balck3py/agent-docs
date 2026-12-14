@@ -44,9 +44,9 @@ Agent Docs 基于 GitHub 与 Vercel，将任意 AI 工具生成的 HTML 方案�
 
 ```text
 请帮我接入 Agent Docs。使用本地环境变量 AGENT_DOCS_URL 和 AGENT_DOCS_TOKEN，缺少时指导我在本地配置，聊天和持久化规则中不要出现密钥。
-读取并遵守 Agent Docs 的 SKILL.md（MCP 初始化说明、仓库 public/agent-docs/SKILL.md 或服务的 /agent-docs/SKILL.md）。在当前工具支持的 Skill 或项目规则中保存入口，让新会话在处理 Agent Docs 文档前加载它。无法持久化时请说明。
+读取并遵守 Agent Docs 的 SKILL.md（MCP 初始化说明、仓库 public/agent-docs/SKILL.md 或服务的 /agent-docs/SKILL.md）。在当前工具支持的 Skill 或项目规则中保存入口，当我要求使用 Agent Docs 或输出、更新“在线文档”“共享文档”时加载它，即使没有提到产品名。若我指定了其他平台或本地文件，请按指定的方式交付。无法持久化时请说明。
 通过 list_documents 或带 Bearer 认证的 GET /api/docs 验证读取权限，报告只读限制，不创建测试文档。
-当我要求交付到 Agent Docs 时，按 Fill 编写，主体宽度 100%，外层背景透明，使用自然页面滚动。新 HTML 在 head 中声明 <meta name="agent-docs-theme" content="adaptive"> 并使用 --ad-* 颜色变量。固定配色的作品用 original，更新旧文档时保留原设计。发布前检查窄屏、宽屏和深浅两种主题。新建默认私有，更新先读最新版，保留原链接并提交 baseVersion 和简短变更说明。返回链接、版本及排版警告。仅在我明确要求时分享，默认只分享选定版本七天。
+使用 Agent Docs 时，按 Fill 编写，主体宽度 100%，外层背景透明，使用自然页面滚动。新 HTML 在 head 中声明 <meta name="agent-docs-theme" content="adaptive"> 并使用 --ad-* 颜色变量。固定配色的作品用 original，更新旧文档时保留原设计。发布前检查窄屏、宽屏和深浅两种主题。新建默认私有，更新先读最新版，保留原链接并提交 baseVersion 和简短变更说明。每次新建、更新或恢复成功后，都在回复中列出每份文档的完整在线 URL、版本、变更摘要及排版警告，即使网址没变也要列出。仅在我明确要求时分享，默认只分享选定版本七天，另列分享链接。
 ```
 
 在仓库内运行 `node cli/agent-docs.mjs check report.html` 可在上传前检查常见排版问题，无需凭据。发布响应中的 `warnings` 仅作提醒，原文会按提交内容保存。
