@@ -31,9 +31,19 @@ it("allows component styling and ignores literal code and Markdown", () => {
   assert.deepEqual(authoringWarnings("<body style='background:red'>", "md"), []);
 });
 
-it("keeps the skill's example and all bundled templates compatible with Fill", () => {
+it("provides a self-contained four-section example with a complete linked outline", () => {
   const example = authoringGuide().split("```html\n")[1].split("```")[0];
   assert.deepEqual(authoringWarnings(example), []);
+  assert.match(example, /<html lang="zh-CN">/);
+  assert.doesNotMatch(example, /<(?:link\b|script\b[^>]*\bsrc=)|@import/i);
+  const targets = [...example.matchAll(/<section id="([^"]+)"/g)].map(m => m[1]);
+  const links = [...example.matchAll(/<a href="#([^"]+)"/g)].map(m => m[1]);
+  assert.equal(new Set(targets).size, 4);
+  assert.deepEqual(links, targets);
+  assert.match(example, /@media print/);
+});
+
+it("keeps all bundled templates compatible with Fill", () => {
   const root = new URL("../public/templates/", import.meta.url);
   for (const file of readdirSync(root)) {
     const source = readFileSync(new URL(file, root), "utf8");

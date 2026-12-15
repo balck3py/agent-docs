@@ -6,7 +6,13 @@ import { apiRequest, authoringGuide } from "./client.mjs";
 const slug = { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+){0,9}$", maxLength: 80 };
 const version = { type: "integer", minimum: 1 };
 const text = { type: "string" };
-const content = { ...text, description: "Complete file. Author for Fill with fluid width:100%, transparent page background and natural scrolling. New HTML should declare agent-docs-theme as adaptive and use --ad-* colors. Use original for fixed artwork. Follow the Agent Docs authoring instructions." };
+const content = { ...text, description: [
+  "Complete file. Follow the Agent Docs authoring instructions. Default to self-contained UTF-8 HTML.",
+  "Author for Fill with fluid width:100%, transparent adaptive background and natural scrolling.",
+  "Use adaptive with --ad-* colors by default or original for fixed designs.",
+  "For 4 or more sections include a sticky linked outline up to 3 levels deep, above the text at 980px or less.",
+  "Keep wide tables and code locally scrollable. Include print styles and fullscreen and PNG controls for Canvas charts.",
+].join(" ") };
 const note = { ...text, description: "Summarize the actual changes in one short sentence in the document language." };
 const baseVersion = { ...version, description: "Latest revision observed before editing. Re-read on HTTP 409." };
 const tools = new Map();
