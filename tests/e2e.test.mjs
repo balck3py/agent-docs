@@ -69,8 +69,10 @@ describe("agent-docs end-to-end", () => {
     assert.match(skill.headers.get("content-type"), /text\/markdown/);
     assert.equal(await skill.text(), authoringGuide());
     const description = authoringGuide().match(/^description: (.+)$/m)[1];
-    assert.match(description, /在线文档/);
-    assert.match(description, /共享文档/);
+    assert.match(description, /online document/i);
+    assert.match(description, /shared document/i);
+    assert.match(description, /any language/i);
+    assert.doesNotMatch(authoringGuide(), /\p{Script=Han}/u);
     const offline = async (...args) => (await execFileAsync(process.execPath, [CLI_PATH, ...args], { env: {} })).stdout;
     assert.equal(await offline("guide"), authoringGuide());
     const source = path.join(tmpDir, "layout.html");
@@ -332,6 +334,7 @@ describe("agent-docs end-to-end", () => {
       child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
       const { tools } = (await rpc("tools/list")).result;
       assert.equal(tools.length, 7);
+      assert.doesNotMatch(JSON.stringify(tools), /\p{Script=Han}/u);
       for (const name of ["create_document", "update_document"]) {
         assert.match(tools.find(t => t.name === name).inputSchema.properties.content.description, /Fill.*transparent/);
       }

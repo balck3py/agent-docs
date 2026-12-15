@@ -7,7 +7,7 @@ const slug = { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+){0,9}$", maxLengt
 const version = { type: "integer", minimum: 1 };
 const text = { type: "string" };
 const content = { ...text, description: [
-  "Complete file. Follow the Agent Docs authoring instructions. Default to self-contained UTF-8 HTML.",
+  "Complete file. Follow the Agent Docs authoring instructions. Default to self-contained UTF-8 HTML. Match the requested or existing document language. No language is preferred.",
   "Author for Fill with fluid width:100%, transparent adaptive background and natural scrolling.",
   "Use adaptive with --ad-* colors by default or original for fixed designs.",
   "For 4 or more sections include a sticky linked outline up to 3 levels deep, above the text at 980px or less.",
@@ -52,7 +52,7 @@ define("list_versions", "Read version numbers, timestamps and change notes.",
 
 const reportUrl = " Always include the returned document URL in your reply.";
 
-define("create_document", "Create a private HTML, Markdown or SVG document (up to 2 MiB) using a new slug. Use for online documents (在线文档) and shared documents (共享文档)." + reportUrl,
+define("create_document", "Create a private HTML, Markdown or SVG document (up to 2 MiB) using a new slug. Use for online documents and shared documents in any language." + reportUrl,
   { slug, title: text, content, note, format: { type: "string", enum: ["html", "md", "svg"] } }, ["slug", "content"],
   async args => summary(await request("", "POST", { ...args, visibility: "private" })));
 
