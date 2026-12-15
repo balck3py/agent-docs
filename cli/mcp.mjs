@@ -12,6 +12,7 @@ const content = { ...text, description: [
   "Use adaptive with --ad-* colors by default or original for fixed designs.",
   "For 4 or more sections include a sticky linked outline up to 3 levels deep, above the text at 980px or less.",
   "Keep wide tables and code locally scrollable. Include print styles and fullscreen and PNG controls for Canvas charts.",
+  "Keep Canvas transparent. Use the reader's --ad-* colors and redraw on agent-docs:themechange without a separate chart theme.",
 ].join(" ") };
 const note = { ...text, description: "Summarize the actual changes in one short sentence in the document language." };
 const baseVersion = { ...version, description: "Latest revision observed before editing. Re-read on HTTP 409." };
