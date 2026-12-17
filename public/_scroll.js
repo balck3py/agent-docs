@@ -7,8 +7,10 @@ function trackDocument(id) {
   addEventListener("DOMContentLoaded", () => {
     const root = document.scrollingElement || document.documentElement;
     const style = document.createElement("style");
+    // Chromium Find in Page needs a scrollable viewport. Hide only the scrollbar
+    // so native matches can scroll into view and report their position to the host.
     style.textContent = `
-      html { overflow-y: hidden !important; overscroll-behavior-y: auto !important; }
+      html { overflow-y: auto !important; overscroll-behavior-y: auto !important; }
       html, body { scrollbar-width: none !important; }
       html::-webkit-scrollbar, body::-webkit-scrollbar { display: none !important; }
     `;
@@ -37,7 +39,7 @@ function trackDocument(id) {
       window.scrollTo({ top: data.top, behavior: "instant" });
       applied = window.scrollY;
     });
-    // In-page anchors, focus jumps and document scripts can initiate scrolling.
+    // Native find, wheel input, anchors and document scripts can initiate scrolling.
     addEventListener("scroll", () => {
       // Scrolling the parent mid-animation cancels smooth anchor jumps in Chromium.
       clearTimeout(jumpTimer);
