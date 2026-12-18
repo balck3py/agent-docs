@@ -14,4 +14,5 @@
 - `npm test` passed 45 tests across 8 suites. Includes legacy index upgrades, replacement documents, assignment failure after publication, permissions, retries, same-name conflicts and cycle detection.
 - Chromium with a temporary local store verified grid/list layouts, light/dark themes, three-level navigation with reload and back, folder actions, filtered search, multi-select, drag and drop, new template placement, existing thumbnail reuse and read-only UI. Checked widths from 320 to 1280 px.
 - Verified folder and document links, legacy URLs, renamed folders, version selection, guest isolation and unfiling in Chromium at widths from 320 to 1440 px.
+- Checked inline breadcrumbs and title alignment, collapsed parent navigation, Escape and the library link in the title menu at desktop and mobile widths.
 - Preview uses the separate data-preview branch. No production data writes or production deployment. Keep active pending acceptance. Archive separately after acceptance.

@@ -43,25 +43,43 @@ async function initViewer() {
     return res.text();
   }
 
+  const nav = el("reader-path"), ancestors = el("ancestors"), more = el("more-folders");
+  function fitPath() {
+    if (!nav.clientWidth) return;
+    // Measure the full path, then collapse only ancestors if the title needs room.
+    ancestors.removeAttribute("popover");
+    more.hidden = true;
+    if (!ancestors.childElementCount || !ancestors.showPopover) return;
+    const current = nav.lastElementChild;
+    if (current.scrollWidth > current.clientWidth) {
+      ancestors.setAttribute("popover", "auto");
+      more.hidden = false;
+    }
+  }
+  new ResizeObserver(fitPath).observe(nav.parentElement);
+
   function renderPath() {
-    const nav = el("reader-path");
     const trail = !key && meta.isOwner ? meta.folderPath || [] : [];
     nav.hidden = !trail.length;
-    nav.replaceChildren(...trail.map(folder => {
+    const links = trail.map(folder => {
       const link = document.createElement("a");
       link.href = "/" + encodeURIComponent(folder.slug);
-      link.textContent = folder.name;
+      link.textContent = link.title = folder.name;
       link.dir = "auto";
       return link;
-    }));
+    });
+    const current = links.pop();
+    ancestors.replaceChildren(...links);
+    nav.replaceChildren(more, ancestors);
+    if (current) nav.append(current);
+    fitPath();
     // Use authenticated metadata, never the incoming folder prefix, as the source of truth.
     const url = new URL(location.href);
-    url.pathname = (trail.length ? nav.lastElementChild.pathname : "") + "/" + meta.id + ".html";
-    nav.scrollTop = nav.scrollHeight;
+    url.pathname = (current?.pathname || "") + "/" + meta.id + ".html";
     if (active === meta.latest) url.searchParams.delete("v");
     else url.searchParams.set("v", active);
     history.replaceState(null, "", url);
-    el("history").title = decodeURIComponent(url.pathname);
+    el("history").title = meta.title + " · " + decodeURIComponent(url.pathname);
   }
 
   function renderHistory() {
@@ -170,6 +188,7 @@ async function initViewer() {
     toggleHistory(false);
     toggleDownloads(false);
   }
+  more.onclick = () => toggleHistory(false);
   el("history").onclick = () => toggleHistory(panel.hidden);
   el("download").onclick = () => toggleDownloads(menu.hidden);
   document.addEventListener("click", event => {
@@ -186,10 +205,7 @@ async function initViewer() {
     closeMenus();
     el("workbench").hidden = hidden;
     el("show-toolbar").hidden = !hidden;
-    if (!hidden) {
-      const nav = el("reader-path");
-      nav.scrollTop = nav.scrollHeight;
-    }
+    if (hidden && ancestors.popover) ancestors.hidePopover();
   }
   function toggleToolbar() {
     const hidden = !el("workbench").hidden;
@@ -201,7 +217,7 @@ async function initViewer() {
   el("show-toolbar").onclick = toggleToolbar;
 
   document.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+    if (event.key !== "Escape" || document.querySelector("dialog[open]") || ancestors.popover && ancestors.matches(":popover-open")) return;
     if (!menu.hidden) {
       toggleDownloads(false);
       el("download").focus();
