@@ -21,9 +21,12 @@
             <path d="m1 22 3-1.7 12 6.4 12-6.4 3 1.7-15 8Z" opacity=".5"/>
           </svg>
         </a>
-        <button id="history" aria-expanded="false" aria-controls="history-panel">
-          <strong id="doc-title"></strong><span id="revision"></span><span class="history-caret" aria-hidden="true">▾</span>
-        </button>
+        <div class="document-identity">
+          <nav id="reader-path" aria-label="Folder path" hidden></nav>
+          <button id="history" aria-expanded="false" aria-controls="history-panel">
+            <strong id="doc-title"></strong><span id="revision"></span><span class="history-caret" aria-hidden="true">▾</span>
+          </button>
+        </div>
         <div id="history-panel" hidden>
           <label class="theme-picker" title="Appearance">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>

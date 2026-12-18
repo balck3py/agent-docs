@@ -7,7 +7,7 @@
 Self-hosted publishing for AI artifacts. Save HTML, Markdown and SVG in a private GitHub repository, track changes and share individual versions with revocable links.
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Dependencies](https://img.shields.io/badge/Dependencies-0-0f172a)](#)
+[![Dependencies](https://img.shields.io/badge/Dependencies-1-0f172a)](#)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 
 [Website](https://www.agdoc.dev/) · [English](./README.md) · [简体中文](./README.zh-CN.md)
@@ -57,7 +57,9 @@ In the browser, open your deployed URL (or `/<slug>.html`) and enter your `OWNER
 
 After sign-in, browse the library in grid or list view. Press `/` to search titles or slugs and filter by format or sharing status. **Copy link** keeps access unchanged. Use **Share** to grant access. Thumbnails skip document scripts. Open the document for the full interactive version.
 
-**Folders** let owners organize documents without changing URLs, versions, dates or access. Choose **New → New folder** at the root or inside any folder. Use **Move to**, drag a document onto a folder, or choose **Select** to move several together. **All documents** at the root includes filed documents. **Unfiled** shows only those without a folder. Search covers the whole library. Deleting a folder unfiles its direct documents and moves subfolders up one level. Resolve any sibling name conflicts before deletion. See the [folder API and CLI examples](docs/ARCHITECTURE.md#library-folders).
+**Folders** let owners organize documents without breaking bookmarks or changing versions, dates or access. Choose **New → New folder** at the root or inside any folder. Use **Move to**, drag a document onto a folder, or choose **Select** to move several together. **All documents** at the root includes filed documents. **Unfiled** shows only those without a folder. Search covers the whole library. Deleting a folder unfiles its direct documents and moves subfolders up one level. Resolve any sibling name conflicts before deletion. See the [folder API and CLI examples](docs/ARCHITECTURE.md#library-folders).
+
+**Folder paths** appear above the document title when you show the toolbar. Select any folder to return to its contents. For example, a document in Engineering → Backend opens at `/backend/design.html`. Shared links omit the folder name. For local development, run `npm ci` to install the server-side slug generator.
 
 Publish revisions through your agent using MCP, the CLI or the REST API. The viewer starts with the toolbar hidden at **Wide** on desktop and **Fill** on phones. It remembers the toolbar, width preferences and each revision’s reading position locally. New revisions appear as optional updates. Use the top-right panel icon to show or hide the toolbar. The title menu contains version history, restore and private copy actions. Switch between Narrow, Default, Wide and Fill without reloading the document.
 

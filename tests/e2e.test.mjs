@@ -345,7 +345,7 @@ describe("agent-docs end-to-end", () => {
       await call("move_documents", { slugs: [slug], unfile: true });
       assert.equal((await call("list_folders", {})).docs.find(d => d.id === slug).folderId, null);
       await call("manage_folder", { action: "delete", id: folder.id });
-      assert.equal(created.url, `${server.url}/${slug}.html`);
+      assert.equal(created.url, `${server.url}/mcp/${slug}.html`);
       assert.equal(created.visibility, "private");
       assert.match(created.warnings[0], /viewport/);
       assert.ok((await call("list_documents", {})).some(doc => doc.id === slug));
@@ -364,7 +364,7 @@ describe("agent-docs end-to-end", () => {
       assert.equal((await fetch(guest)).status, 404);
       const updated = await call("update_document", { slug, content: "second", baseVersion: 1 });
       assert.equal(updated.version, 2);
-      assert.equal(updated.url, created.url);
+      assert.equal(updated.url, `${server.url}/${slug}.html`);
       const read = await call("get_document", { slug });
       assert.equal(read.content, "second");
       assert.ok(!("shareUrl" in read || "shareKey" in read));
@@ -373,7 +373,7 @@ describe("agent-docs end-to-end", () => {
       assert.equal(conflict.result.isError, true);
       const restored = await call("restore_version", { slug, version: 1, baseVersion: 2 });
       assert.equal(restored.version, 3);
-      assert.equal(restored.url, created.url);
+      assert.equal(restored.url, updated.url);
       const bad = await rpc("tools/call", { name: "get_document", arguments: { slug: "../bad" } });
       assert.equal(bad.error.code, -32602);
       assert.equal((await call("share_document", { slug, action: "revoke" })).shareUrl, null);
@@ -394,11 +394,18 @@ describe("agent-docs end-to-end", () => {
     await fs.writeFile(file, "<p>Example</p>");
     const doc = await cli("push", file, "--slug", "example", "--folder", child.id, "--shared");
     assert.equal(doc.folderId, child.id);
+    assert.equal(doc.url, server.url + "/drafts/example.html");
+    assert.equal(new URL(doc.shareUrl).pathname, "/example.html");
+    const details = await cli("pull", "example");
+    assert.deepEqual(details.folderPath, [{ name: "Design", slug: "design" }, { name: "Drafts", slug: "drafts" }]);
     const query = new URL(doc.shareUrl).search;
     assert.equal((await fetch(url + query)).status, 401);
     const guest = await (await fetch(server.url + "/api/docs/example" + query)).json();
     assert.ok(!("folderId" in guest || "stateId" in guest));
+    assert.ok(!("folderPath" in guest));
+    assert.equal(guest.url, server.url + "/example.html");
     await cli("folders", "rename", child.id, "Final");
+    assert.equal((await cli("push", file, "--slug", "example", "--update")).url, server.url + "/final/example.html");
     await cli("folders", "move", child.id, "--parent", "root");
     await cli("move", "example", "--folder", root.id);
     const library = await cli("folders");
@@ -412,6 +419,19 @@ describe("agent-docs end-to-end", () => {
     await cli("folders", "delete", root.id);
     await cli("folders", "delete", child.id);
     await cli("delete", "example");
+  });
+
+  it("serves private Unicode folder paths without shadowing templates or API routes", async () => {
+    const folder = encodeURIComponent("工程-설계");
+    const library = await fetch(server.url + "/" + folder);
+    assert.match(library.headers.get("content-security-policy"), /default-src 'self'/);
+    assert.match(await library.text(), /id="folder-path"/);
+    const viewer = await fetch(server.url + "/" + folder + "/sample-doc.html?v=1");
+    assert.match(viewer.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+    assert.match(await viewer.text(), /id="reader-path"/);
+    const template = await fetch(server.url + "/templates/blank.html");
+    assert.doesNotMatch(await template.text(), /id="reader-path"/);
+    assert.equal((await fetch(server.url + "/api/not-a-document.html")).status, 404);
   });
 
   it("round trips Markdown and manages individual review links through the CLI", async () => {
@@ -499,6 +519,12 @@ describe("agent-docs end-to-end", () => {
     const create = (token, slug, visibility) => request(token, "", "POST", { slug, visibility, content: "v1" });
     const path = "/team-review";
     const result = await (await create(admin, "team-review", "shared")).json();
+    const secretFolder = await apiRequest(server.url, admin, "/api/folders", {
+      method: "POST", body: { action: "create", name: "Sensitive work" },
+    });
+    await apiRequest(server.url, admin, "/api/folders", {
+      method: "POST", body: { action: "assign", slugs: ["team-review"], folderId: secretFolder.id },
+    });
     await create(admin, "teamother");
     assert.equal((await create("editor", "team-plan")).status, 201);
     assert.equal((await create("editor", "outside")).status, 403);
@@ -512,6 +538,8 @@ describe("agent-docs end-to-end", () => {
     assert.equal(edit.status, 200);
     for (const doc of [await edit.json(), await (await request("reader", path)).json()]) {
       assert.equal(doc.isOwner, false);
+      assert.ok(!("folderPath" in doc || "folderId" in doc));
+      assert.equal(doc.url, server.url + "/team-review.html");
       assert.equal(doc.latest, 2);
       assert.ok(!("links" in doc || "shareUrl" in doc || "shareKey" in doc));
     }

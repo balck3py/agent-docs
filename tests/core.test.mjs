@@ -605,3 +605,49 @@ describe("nested library folders", () => {
     assert.equal((await service.folders.library()).docs[0].folderId, null);
   });
 });
+
+describe("readable folder paths", () => {
+  it("generates unique Unicode slugs, reserves routes and keeps old names on rename", async () => {
+    const { change, library } = createDocService(createMemoryStore()).folders;
+    const create = (name, parentId) => change({ action: "create", name, parentId });
+    const first = await create("Café Reports");
+    const parent = await create("技术 方案");
+    assert.equal(first.slug, "cafe-reports");
+    assert.equal(parent.slug, "技术-方案");
+    assert.equal((await create("Cafe reports", parent.id)).slug, "cafe-reports-2");
+    assert.equal((await create("日本語 소개")).slug, "日本語-소개");
+    assert.equal((await create("🔎")).slug, "folder");
+    assert.equal((await create("API")).slug, "api-2");
+    assert.equal((await create("Templates")).slug, "templates-2");
+    const renamed = await change({ action: "rename", id: first.id, name: "Monthly" });
+    assert.equal(renamed.slug, "monthly");
+    assert.deepEqual(renamed.aliases, ["cafe-reports"]);
+    assert.equal((await create("Cafe Reports")).slug, "cafe-reports-3");
+    const restored = await change({ action: "rename", id: first.id, name: "Café Reports" });
+    assert.equal(restored.slug, first.slug);
+    assert.equal((await library()).folders.find(f => f.id === first.id).slug, first.slug);
+  });
+
+  it("upgrades legacy folders lazily and resolves only the document's actual path", async () => {
+    const store = createMemoryStore();
+    const service = createDocService(store);
+    const path = "docs/_folders.json";
+    await store.putFile(path, JSON.stringify({ folders: [
+      { name: "工程", id: "a", parentId: null }, { name: "Docs", id: "b", parentId: "a" },
+      { name: "Docs", id: "c", parentId: null },
+    ], assignments: {} }));
+    const { library, change } = service.folders;
+    assert.deepEqual((await library()).folders.map(f => f.slug), ["工程", "docs", "docs-2"]);
+    assert.equal(store.writes.length, 1);
+    const created = await service.createDoc({ slug: "demo", content: "test", folderId: "b" });
+    assert.equal(created.url, "/docs/demo.html");
+    const open = () => service.getDoc("demo", { isPrivileged: true, includeFolder: true });
+    assert.deepEqual((await open()).folderPath.map(f => f.name), ["工程", "Docs"]);
+    await change({ action: "move", id: "b", parentId: "c" });
+    assert.deepEqual((await open()).folderPath.map(f => f.slug), ["docs-2", "docs"]);
+    await change({ action: "assign", folderId: "a", slugs: ["demo"] });
+    assert.equal(decodeURI((await open()).url), "/工程/demo.html");
+    await change({ action: "delete", id: "a" });
+    assert.equal((await open()).url, "/demo.html");
+  });
+});

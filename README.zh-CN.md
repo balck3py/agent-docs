@@ -7,7 +7,7 @@
 自托管的 AI 文档发布工具。将 AI 生成的 HTML、Markdown 和 SVG 保存在私有 GitHub 仓库中，追踪每次更新，并用可撤销的链接分享指定版本。
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Dependencies](https://img.shields.io/badge/运行时依赖-0-0f172a)](#)
+[![Dependencies](https://img.shields.io/badge/运行时依赖-1-0f172a)](#)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 
 [官方网站](https://www.agdoc.dev/cn) · [English](./README.md) · [简体中文](./README.zh-CN.md)
@@ -57,7 +57,9 @@ Agent Docs 基于 GitHub 与 Vercel，将任意 AI 工具生成的 HTML 方案�
 
 登录后以卡片或列表浏览文档。按 `/` 搜索标题或路径名，按分享状态和格式筛选。卡片菜单中的「复制链接」保留原访问权限，需要授权他人时请使用分享功能。预览图不运行文档脚本，打开文档可查看完整交互。
 
-**文件夹**由所有者管理。在首页或任意子目录选择 **New → New folder**。通过 **Move to**、拖拽或 **Select** 批量移动文档。首页保留全部文档，**Unfiled** 只显示未分类文档，搜索覆盖整个文档库。移动不会更改链接、权限、版本或更新时间。删除文件夹时，直属文档回到未分类，子文件夹提升一级。同一级有重名时，请先改名。详见[文件夹 API 与 CLI 示例](docs/ARCHITECTURE.md#library-folders)。
+**文件夹**由所有者管理。在首页或任意子目录选择 **New → New folder**。通过 **Move to**、拖拽或 **Select** 批量移动文档。首页保留全部文档，**Unfiled** 只显示未分类文档，搜索覆盖整个文档库。移动后旧链接仍然有效，权限、版本和更新时间保持不变。删除文件夹时，直属文档回到未分类，子文件夹提升一级。同一级有重名时，请先改名。详见[文件夹 API 与 CLI 示例](docs/ARCHITECTURE.md#library-folders)。
+
+**文件夹路径**显示在阅读器工具栏左上角的标题上方。点击任意一级文件夹即可返回对应列表。例如「研发 → 后端设计」中的文档地址为 `/后端设计/design.html`。通过分享功能生成的链接不包含文件夹名称。
 
 通过 MCP、CLI 或 REST API 让 Agent 上传和更新文档。首次打开默认隐藏工具栏，桌面使用 **Wide**，手机使用 **Fill**。浏览器会记住工具栏状态、各设备宽度偏好以及每个版本的阅读进度。新版本发布后，点击提示才会切换。点右上角面板图标展开或收起工具栏，左上角标题菜单可切换版本、恢复旧版或创建私密副本。中间的 Narrow、Default、Wide、Fill 可在不刷新页面的情况下切换宽度。
 
@@ -71,4 +73,4 @@ Agent Docs 基于 GitHub 与 Vercel，将任意 AI 工具生成的 HTML 方案�
 
 支持 MCP 的 Agent 可将 Node.js 的 `cli/mcp.mjs` 注册为本地 stdio 服务。详见[工作台设计、权限矩阵与 MCP 配置](docs/ARTIFACT-WORKBENCH.md)。请先升级服务端再使用单版本分享。
 
-本地体验可用 `OWNER_TOKEN=dev-pass AI_TOKEN=dev-ai npm run dev`，仅限开发环境。另开终端配置 AGENT_DOCS_URL 和 AGENT_DOCS_TOKEN 后，按照 [CLI 示例](docs/ARCHITECTURE.md)发布 HTML。
+本地体验先运行 `npm ci` 安装服务端路径生成依赖，再运行 `OWNER_TOKEN=dev-pass AI_TOKEN=dev-ai npm run dev`，仅限开发环境。另开终端配置 AGENT_DOCS_URL 和 AGENT_DOCS_TOKEN 后，按照 [CLI 示例](docs/ARCHITECTURE.md)发布 HTML。

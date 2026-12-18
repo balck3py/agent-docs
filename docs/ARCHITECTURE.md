@@ -104,6 +104,7 @@ Use [SKILL.md](../public/agent-docs/SKILL.md) as the shared authoring guide. Fet
 ### CLI (`cli/agent-docs.mjs`) & Local Dev
 
 ```bash
+npm ci
 npm test
 OWNER_TOKEN=dev-pass AI_TOKEN=dev-ai npm run dev
 
@@ -169,7 +170,7 @@ A reader can list and view matching documents and history. An editor can also cr
 
 ### Library folders
 
-Owners and administrator AI clients can use `GET /api/folders` to read `{ folders, docs, readOnly }`. Each folder has a stable `id`, a `name`, a nullable `parentId` and a creation time. Document summaries include a nullable `folderId`. A scoped credential or guest link never grants access to this endpoint. A read-only deployment blocks changes.
+Owners and administrator AI clients can use `GET /api/folders` to read `{ folders, docs, readOnly }`. Each folder has a stable `id`, a `name`, a globally unique `slug`, a nullable `parentId`, optional previous slugs in `aliases` and a creation time. Document summaries include a nullable `folderId`. A scoped credential or guest link never grants access to this endpoint. A read-only deployment blocks changes.
 
 Send JSON to `POST /api/folders`. Use the IDs returned by the list or create operation.
 
@@ -183,7 +184,11 @@ Send JSON to `POST /api/folders`. Use the IDs returned by the list or create ope
 
 Sibling names are unique ignoring case. Rename conflicting siblings before moving or promoting them. The server rejects cycles, unknown destinations and batches containing missing documents. Names support Unicode up to 100 UTF-16 code units and exclude slashes and control characters.
 
-The private store creates `docs/_folders.json` on first use. Folder operations use the same SHA conflict retries as the document index. Assignments reference document instances using the internal state ID and creation time, with a creation-time fallback for old index rows. No data migration is needed. A move leaves document URLs, permissions, revisions, and update times unchanged.
+The private store creates `docs/_folders.json` on first use. Folder operations use the same SHA conflict retries as the document index. Assignments reference document instances using the internal state ID and creation time, with a creation-time fallback for old index rows. No data migration is needed. A move preserves bookmarks, permissions, revisions and update times.
+
+The server uses [slugify-multilang](https://github.com/balck3py/slugify-multilag) to generate a short path for each folder. A collision or reserved route adds a numeric suffix (`-2`, `-3`, …). Legacy folders receive slugs on read and persist them on the next folder write. A rename keeps the previous path as an alias. A move keeps the slug. Old `/?folder=<id>` links resolve to the new path.
+
+Owners open a folder at `/backend` and its documents at `/backend/design.html`, even when Backend is nested under Engineering. The viewer resolves the document by its permanent slug and uses authenticated metadata (`folderId` and root-to-leaf `folderPath`) to display clickable ancestors and refresh the URL. Existing `/design.html` links keep working. Share links stay flat. Neither guests nor scoped credentials receive the folder hierarchy.
 
 Administrators may supply `folderId` on `POST /api/docs` and `PUT /api/docs/:slug`. Omit it to preserve placement on update. New documents default to unfiled. Publication and placement are separate writes. If the document was published but placement failed, the response includes the normal URL and a warning. Retry only the assignment.
 

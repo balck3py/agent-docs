@@ -33,8 +33,6 @@ function card(doc) {
   const row = el("library-item").content.firstElementChild.cloneNode(true);
   const title = doc.title || doc.id;
   const link = row.querySelector("a");
-  link.href = "/" + encodeURIComponent(doc.id) + ".html";
-  link.title = title + " · " + link.pathname;
   row.querySelector("strong").textContent = title;
   const time = row.querySelector("time");
   const date = new Date(doc.updatedAt);

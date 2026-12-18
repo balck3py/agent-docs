@@ -34,6 +34,7 @@ export default async function handler(req, res) {
         shareKey: query.s || null,
         version: query.v ?? null,
         includeContent,
+        includeFolder: auth.isPrivileged && !query.s && query.check !== "1",
         origin,
       });
       const headers = { "Cache-Control": "no-store" };
@@ -57,7 +58,7 @@ export default async function handler(req, res) {
       if (!auth.isPrivileged && body.folderId !== undefined) {
         throw new HttpError(403, "FORBIDDEN", "Administrator access required for folders");
       }
-      const updated = await service.addVersion(id, body, { origin });
+      const updated = await service.addVersion(id, body, { origin, includeFolder: auth.isPrivileged });
       return sendJson(res, 200, responseFor(auth, updated), { "Cache-Control": "no-store" });
     }
 

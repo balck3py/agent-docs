@@ -13,7 +13,7 @@ import { showToast, formatTime, apiJson, withBusy } from "./_ui.js";
 async function initViewer() {
   const el = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
-  const slug = location.pathname.match(/^\/([a-z0-9-]+)\.html$/)?.[1] || params.get("id");
+  const slug = location.pathname.match(/\/([a-z0-9-]+)\.html$/)?.[1] || params.get("id");
   const endpoint = "/api/docs/" + encodeURIComponent(slug);
   const key = params.get("s");
   const query = key ? "?s=" + encodeURIComponent(key) : "";
@@ -43,6 +43,27 @@ async function initViewer() {
     return res.text();
   }
 
+  function renderPath() {
+    const nav = el("reader-path");
+    const trail = !key && meta.isOwner ? meta.folderPath || [] : [];
+    nav.hidden = !trail.length;
+    nav.replaceChildren(...trail.map(folder => {
+      const link = document.createElement("a");
+      link.href = "/" + encodeURIComponent(folder.slug);
+      link.textContent = folder.name;
+      link.dir = "auto";
+      return link;
+    }));
+    // Use authenticated metadata, never the incoming folder prefix, as the source of truth.
+    const url = new URL(location.href);
+    url.pathname = (trail.length ? nav.lastElementChild.pathname : "") + "/" + meta.id + ".html";
+    nav.scrollTop = nav.scrollHeight;
+    if (active === meta.latest) url.searchParams.delete("v");
+    else url.searchParams.set("v", active);
+    history.replaceState(null, "", url);
+    el("history").title = decodeURIComponent(url.pathname);
+  }
+
   function renderHistory() {
     refreshNotice();
     const pinned = !meta.isOwner && !meta.member && meta.shareVersion;
@@ -50,7 +71,7 @@ async function initViewer() {
     el("visibility").textContent = meta.visibility === "private" ? "Private" : label;
     el("visibility").className = "badge badge-" + meta.visibility;
     el("doc-title").textContent = meta.title;
-    el("history").title = "/" + slug + ".html";
+    renderPath();
     el("revision").textContent = "v" + active + (pinned ? " · Pinned" : active === meta.latest ? " · Latest" : "");
     el("dashboard").hidden = !meta.isOwner && !meta.member;
     el("share").hidden = !meta.isOwner;
@@ -121,10 +142,6 @@ async function initViewer() {
       if (cache.size >= 4) cache.delete(cache.keys().next().value);
       cache.set(version, content);
     }
-    const url = new URL(location.href);
-    if (active === meta.latest) url.searchParams.delete("v");
-    else url.searchParams.set("v", active);
-    history.replaceState(null, "", url);
     renderHistory();
     // Never parse document HTML on the host origin.
     const page = applyTheme(preview(html, meta.format), html, meta.format);
@@ -169,6 +186,10 @@ async function initViewer() {
     closeMenus();
     el("workbench").hidden = hidden;
     el("show-toolbar").hidden = !hidden;
+    if (!hidden) {
+      const nav = el("reader-path");
+      nav.scrollTop = nav.scrollHeight;
+    }
   }
   function toggleToolbar() {
     const hidden = !el("workbench").hidden;

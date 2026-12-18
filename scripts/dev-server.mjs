@@ -92,14 +92,15 @@ export function createDevRequestListener() {
     if (/^\/templates\/[a-z-]+\.(html|md|svg)$/.test(pathname)) {
       return serveStatic(res, pathname.slice(1), "sandbox");
     }
-    if (pathname === "/" || pathname === "/index.html") {
+    const folderRoute = /^\/(?!(?:api|templates|agent-docs)(?:\/|$))[^./]+(?:\/([a-z0-9-]+)\.html)?\/?$/.exec(pathname);
+    if (pathname === "/" || pathname === "/index.html" || (folderRoute && !folderRoute[1])) {
       return serveStatic(
         res,
         "index.html",
         dashboardPolicy
       );
     }
-    if (pathname === "/_viewer.html" || /^\/[a-z0-9-]+\.html$/.test(pathname)) {
+    if (folderRoute?.[1] || pathname === "/_viewer.html" || /^\/[a-z0-9-]+\.html$/.test(pathname)) {
       return serveStatic(res, "_viewer.html", "frame-ancestors 'none'; base-uri 'self'");
     }
     if (/^\/_[a-z-]+\.(?:js|css)$/.test(pathname)) {

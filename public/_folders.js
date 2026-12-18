@@ -2,8 +2,6 @@ import { apiJson, showToast, withBusy } from "./_ui.js";
 
 const el = id => document.getElementById(id);
 const root = "Your library";
-const locationId = () => new URLSearchParams(location.search).get("folder");
-const href = id => id ? "/?folder=" + encodeURIComponent(id) : "/";
 const count = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
 
 export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
@@ -27,6 +25,29 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
   }
   const label = id => id ? lineage(id).map(f => f.name).join(" / ") : root;
 
+  const href = id => id ? "/" + encodeURIComponent(folders.get(id).slug) : "/";
+
+  function locationId() {
+    const segment = location.pathname.split("/")[1];
+    let id = new URLSearchParams(location.search).get("folder");
+    if (segment && segment !== "index.html") {
+      let slug;
+      try { slug = decodeURIComponent(segment).normalize("NFC"); } catch { slug = ""; }
+      id = [...folders.values()].find(f => f.slug === slug || f.aliases?.includes(slug))?.id;
+    }
+    if (!segment && !id) return null;
+    if (segment === "index.html" && !id) return null;
+    if (!folders.has(id)) {
+      showToast("Folder no longer available");
+      id = null;
+    }
+    const url = new URL(location.href);
+    url.pathname = href(id);
+    url.searchParams.delete("folder");
+    history.replaceState(null, "", url);
+    return id;
+  }
+
   function load(data, isOwner) {
     generation++;
     folders = new Map((data.folders || []).map(f => [f.id, f]));
@@ -34,11 +55,6 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
     owner = isOwner && Array.isArray(data.folders);
     writable = owner && !data.readOnly;
     current = owner ? locationId() : null;
-    if (current && !folders.has(current)) {
-      current = null;
-      history.replaceState(null, "", "/");
-      showToast("Folder no longer available");
-    }
     el("new-folder").hidden = el("add-folder").hidden = !writable;
     el("move-doc").hidden = !writable;
     selectMode(false);
@@ -54,10 +70,6 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
   }
 
   function navigate(id, push = true) {
-    if (id && !folders.has(id)) {
-      id = null;
-      history.replaceState(null, "", "/");
-    }
     if (push) history.pushState(null, "", href(id));
     current = id;
     expanded = collapsed = false;
@@ -338,6 +350,10 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
   return {
     load, reset, matches, wire, move,
     showLocation(row, doc, query) {
+      const link = row.querySelector(".document-link");
+      const prefix = doc.folderId ? href(doc.folderId) : "";
+      link.href = prefix + "/" + encodeURIComponent(doc.id) + ".html";
+      link.title = (doc.title || doc.id) + " · " + decodeURIComponent(link.pathname);
       const tag = row.querySelector(".doc-location");
       tag.hidden = !doc.folderId || (!!current && !query);
       if (!tag.hidden) {

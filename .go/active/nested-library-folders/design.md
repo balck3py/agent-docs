@@ -6,4 +6,4 @@ Builds on the archived agent-docs-v1-mvp. Keep documents flat and immutable. Org
 - Owners and privileged AI clients manage folders. Team grants and guest URLs do not expose folder metadata. Respect read-only deployments. No permissions inherited from parents.
 - Deleting a folder unfiles its direct documents and promotes its children one level. Prevent cycles and ambiguous sibling names. Never cascade deletes.
 - Keep the root as the global library. Folder views show direct children. Preserve search across the library, breadcrumbs and browser history, compact folder tiles, Unfiled, grid/list, selection, drag, accessible menu alternatives and the existing themes. Move templates into New.
-- Provide opt-in API, CLI, MCP and Skill workflows. Preserve placement on normal updates. No additional runtime dependencies.
+- Provide opt-in API, CLI, MCP and Skill workflows. Preserve placement on normal updates. Use slugify-multilang only on the server for globally unique folder paths. Preserve aliases and flat document links. Show the full authenticated hierarchy above the title and only the immediate folder in the URL.

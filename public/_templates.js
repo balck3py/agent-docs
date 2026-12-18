@@ -61,7 +61,7 @@ export function initTemplates(apiJson) {
       if (folderId && result.folderId !== folderId) {
         alert("Document created. Check its folder in the library before moving it again.");
       }
-      location.assign("/" + result.id + ".html");
+      location.assign(new URL(result.url, location.origin).pathname);
     } catch (err) {
       error.textContent = err.message;
       submit.disabled = false;
