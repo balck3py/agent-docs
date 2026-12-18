@@ -293,8 +293,8 @@ body {
 }
 .identity { min-width: 0; position: relative; container-type: inline-size; gap: 0; }
 #dashboard {
-  display: block; padding: 8px 10px; margin-bottom: 4px;
-  font-size: 13px; color: var(--text); text-decoration: none; border-radius: 7px;
+  display: grid; place-items: center; flex: none;
+  width: 34px; height: 34px; margin: 0 5px 0 -5px; border-radius: 7px;
 }
 #dashboard:hover, #ancestors[popover] a:hover { background: var(--surface-hover); }
 #history { min-width: 0; }
@@ -302,7 +302,7 @@ body {
 #reader-path, #ancestors:not([popover]) {
   display: flex; align-items: center; white-space: nowrap;
 }
-#reader-path { flex: none; max-width: 52%; color: var(--muted); font-size: 13px; }
+#reader-path { flex: none; max-width: calc(52% - 18px); color: var(--muted); font-size: 13px; }
 #reader-path a { padding-block: 7px; color: inherit; text-decoration: none; }
 #reader-path a:hover, #reader-path a:focus-visible { text-decoration: underline; color: var(--accent); }
 @supports not selector(:popover-open) {
@@ -325,7 +325,9 @@ body {
 #ancestors[popover] a { display: block; padding-inline: 12px; border-radius: 6px; }
 @container (max-width: 350px) {
   #revision { display: none; }
-  #reader-path { max-width: 46%; }
+  #dashboard { width: 30px; margin-inline: -4px 4px; }
+  #dashboard img { width: 20px; height: 20px; }
+  #reader-path { max-width: calc(46% - 14px); }
 }
 #doc-title, .version-item-note {
   overflow: hidden;

@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="modulepreload" href="/_palette.js">
     <script type="module" src="/_theme.js"></script>
     <title>Agent Docs Viewer</title>
@@ -15,6 +16,9 @@
     <div id="loading" role="status">Loading document…</div>
     <header id="workbench" hidden>
       <div class="identity">
+        <a id="dashboard" href="/" aria-label="Back to your library" title="Back to your library" hidden>
+          <img src="/favicon.svg" width="24" height="24" alt="" />
+        </a>
         <nav id="reader-path" aria-label="Folder path" hidden>
           <button id="more-folders" popovertarget="ancestors" aria-label="Parent folders" hidden>…</button>
           <span id="ancestors"></span>
@@ -23,7 +27,6 @@
           <strong id="doc-title" dir="auto"></strong><span id="revision"></span><span class="history-caret" aria-hidden="true">▾</span>
         </button>
         <div id="history-panel" hidden>
-          <a id="dashboard" href="/" hidden>Your library</a>
           <label class="theme-picker" title="Appearance">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
             <span>Appearance</span>

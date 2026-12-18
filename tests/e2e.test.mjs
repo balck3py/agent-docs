@@ -421,6 +421,20 @@ describe("agent-docs end-to-end", () => {
     await cli("delete", "example");
   });
 
+  it("serves a local Library shortcut before the folder trail on nested documents", async () => {
+    const viewer = await (await fetch(server.url + "/backend/design.html")).text();
+    const beforeTrail = viewer.split('id="reader-path"')[0];
+    const shortcut = beforeTrail.match(/<a [^>]*id="dashboard"[^>]*>[^]*?<\/a>/)?.[0];
+    assert.ok(shortcut);
+    assert.match(shortcut, /href="\/"/);
+    assert.match(shortcut, /aria-label="[^"]+"/);
+    assert.match(shortcut, /<img [^>]*src="\/favicon\.svg"/);
+    const icon = await fetch(server.url + "/favicon.svg");
+    assert.equal(icon.status, 200);
+    assert.match(icon.headers.get("content-type"), /image\/svg\+xml/);
+    assert.match(await icon.text(), /<svg /);
+  });
+
   it("serves private Unicode folder paths without shadowing templates or API routes", async () => {
     const folder = encodeURIComponent("工程-설계");
     const library = await fetch(server.url + "/" + folder);
