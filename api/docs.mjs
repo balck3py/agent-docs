@@ -22,6 +22,9 @@ export default async function handler(req, res) {
 
     if (req.method === "POST") {
       const body = await readJsonBody(req);
+      if (!auth.isPrivileged && body.folderId !== undefined) {
+        throw new HttpError(403, "FORBIDDEN", "Administrator access required for folders");
+      }
       if (auth.member) {
         requireEdit(auth, validateSlug(body.slug));
         if (body.visibility && body.visibility !== "private") throw new HttpError(403, "FORBIDDEN", "Private creation only");

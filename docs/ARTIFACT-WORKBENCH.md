@@ -130,10 +130,13 @@ sequenceDiagram
 | 工具 | 关键输入 | 结果 |
 | --- | --- | --- |
 | list_documents | 空对象 | 文档摘要 |
-| create_document | slug、content，可选 title、note、format | 私密 v1 |
+| list_folders | 空对象 | 管理员可见的文件夹层级与文档归属 |
+| manage_folder | action，可选 id、name、parentId | 创建、重命名、移动或删除文件夹 |
+| move_documents | slugs 和 folderId 或 unfile | 批量归类或移出文件夹，保留版本和链接 |
+| create_document | slug、content，可选 title、note、format、folderId | 私密 v1 |
 | get_document | slug，可选 version | 源码、版本和最新基线 |
 | list_versions | slug | 版本列表与修改说明 |
-| update_document | slug、content、baseVersion，可选 note | 追加新版本 |
+| update_document | slug、content、baseVersion，可选 note、folderId | 追加新版本 |
 | restore_version | slug、version、baseVersion | 追加旧快照的副本 |
 | share_document | slug、action，可选 version、label、expiresAt、linkId、scope | 新建独立链接或管理已有链接 |
 

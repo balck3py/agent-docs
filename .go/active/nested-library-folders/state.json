@@ -2,15 +2,15 @@
   "schemaVersion": 1,
   "topic": "nested-library-folders",
   "size": "L",
-  "phase": "implementation",
-  "reviewStatus": "pending",
+  "phase": "pending_archive",
+  "reviewStatus": "passed",
   "project": "agent-docs",
   "supersedes": null,
   "tasks": {
-    "done": 0,
+    "done": 6,
     "total": 6
   },
   "lastAgent": null,
   "createdAt": "2026-12-18T05:45:48.310Z",
-  "updatedAt": "2026-12-18T05:45:48.310Z"
+  "updatedAt": "2026-12-18T05:56:42.765Z"
 }

@@ -501,3 +501,107 @@ describe("workbench", () => {
     await assert.rejects(suggest(input, env, mock("length")), { status: 502 });
   });
 });
+
+describe("nested library folders", () => {
+  it("rejects cycles, missing parents and ambiguous sibling names, even during promotion", async () => {
+    const { change, library } = createDocService(createMemoryStore()).folders;
+    const create = (name, parentId) => change({ action: "create", name, parentId });
+    const a = await create("A");
+    const b = await create("B", a.id);
+    const c = await create("C", b.id);
+    await assert.rejects(create(" a "), { code: "FOLDER_EXISTS" });
+    await assert.rejects(create("Bad", "missing"), { code: "FOLDER_NOT_FOUND" });
+    await assert.rejects(create("A/B"), { code: "INVALID_NAME" });
+    for (const parentId of [c.id, a.id]) {
+      await assert.rejects(change({ action: "move", id: a.id, parentId }), { code: "FOLDER_CYCLE" });
+    }
+    const other = await create("B");
+    await assert.rejects(change({ action: "delete", id: a.id }), { code: "FOLDER_EXISTS" });
+    await change({ action: "rename", id: other.id, name: "D" });
+    await change({ action: "delete", id: a.id });
+    const result = await library();
+    assert.equal(result.folders.find(f => f.id === b.id).parentId, null);
+    assert.equal(result.folders.find(f => f.id === c.id).parentId, b.id);
+  });
+
+  it("retries concurrent changes, moves batches atomically and preserves sharing and history", async () => {
+    const store = createMemoryStore();
+    const service = createDocService(store);
+    const { change, library } = service.folders;
+    assert.deepEqual(await library(), { docs: [], folders: [] });
+    assert.equal(store.writes.length, 0);
+    const [a, b] = await Promise.all(["A", "B"].map(name => change({ action: "create", name })));
+    assert.equal((await library()).folders.length, 2);
+    await change({ action: "move", id: b.id, parentId: a.id });
+    const first = await service.createDoc({ slug: "one", visibility: "shared", content: "v1", folderId: b.id });
+    await service.createDoc({ slug: "two", content: "v1" });
+    const before = await service.listDocs();
+    const start = store.writes.length;
+    const assign = (slugs, folderId) => change({ action: "assign", slugs, folderId });
+    await assert.rejects(assign(["one", "missing"], a.id), { code: "NOT_FOUND" });
+    await assign(["one", "two"], a.id);
+    assert.deepEqual(store.writes.slice(start), ["docs/_folders.json"]);
+    assert.deepEqual(await service.listDocs(), before);
+    const get = async id => (await library()).docs.find(d => d.id === id);
+    assert.equal((await get("one")).folderId, a.id);
+    assert.equal((await get("two")).folderId, a.id);
+    await assert.rejects(service.addVersion("one", { content: "bad", folderId: "missing" }), { code: "FOLDER_NOT_FOUND" });
+    const v2 = await service.addVersion("one", { content: "v2" });
+    assert.equal(v2.version, 2);
+    assert.equal(v2.shareUrl, first.shareUrl);
+    assert.equal((await get("one")).folderId, a.id);
+    await assign(["two"], b.id);
+    await change({ action: "delete", id: a.id });
+    assert.equal((await get("one")).folderId, null);
+    assert.equal((await get("two")).folderId, b.id);
+    assert.equal((await service.getDoc("one", { shareKey: first.shareKey })).latest, 2);
+  });
+
+  it("does not transfer stale assignments to replacement documents with the same slug", async () => {
+    const store = createMemoryStore();
+    const service = createDocService(store, { now: () => "2026-01-01T00:00:00Z" });
+    const folder = await service.folders.change({ action: "create", name: "A" });
+    await service.createDoc({ slug: "reuse", content: "first", folderId: folder.id });
+    const stale = await store.getRawFile("docs/_folders.json");
+    await service.deleteDoc("reuse");
+    const cleaned = await store.getFile("docs/_folders.json");
+    assert.deepEqual(JSON.parse(cleaned.content).assignments, {});
+    await store.putFile("docs/_folders.json", stale, { sha: cleaned.sha });
+    await service.createDoc({ slug: "reuse", content: "second" });
+    assert.equal((await service.folders.library()).docs[0].folderId, null);
+  });
+
+  it("keeps placement when legacy index entries gain instance IDs on update", async () => {
+    const store = createMemoryStore(), service = createDocService(store);
+    const folder = await service.folders.change({ action: "create", name: "Engineering" });
+    await service.createDoc({ slug: "legacy", content: "v1" });
+    const old = await store.getFile("docs/_index.json");
+    const data = JSON.parse(old.content);
+    delete data.docs[0].stateId;
+    await store.putFile("docs/_index.json", JSON.stringify(data), { sha: old.sha });
+    await service.folders.change({ action: "assign", slugs: ["legacy"], folderId: folder.id });
+    await service.addVersion("legacy", { content: "v2" });
+    const doc = (await service.folders.library()).docs[0];
+    assert.equal(doc.folderId, folder.id);
+    assert.ok(!("stateId" in doc));
+    assert.ok(!("folderId" in (await service.listDocs())[0]));
+    const other = await service.folders.change({ action: "create", name: "QA" });
+    const published = await service.addVersion("legacy", { baseVersion: 2, content: "v3", folderId: other.id });
+    assert.equal(published.folderId, other.id);
+    assert.equal((await service.folders.library()).docs[0].folderId, other.id);
+  });
+
+  it("reports a successful publication if a later assignment write fails", async () => {
+    const store = createMemoryStore(), service = createDocService(store);
+    const { id } = await service.folders.change({ action: "create", name: "A" });
+    const put = store.putFile;
+    store.putFile = async (path, ...args) => {
+      if (path === "docs/_folders.json") throw new HttpError(502, "STORAGE_WRITE_FAILED", "test");
+      return put(path, ...args);
+    };
+    const result = await service.createDoc({ slug: "saved", content: "ok", folderId: id });
+    assert.equal(result.url, "/saved.html");
+    assert.match(result.warnings.at(-1), /retry only the move/);
+    assert.equal((await service.folders.library()).docs[0].folderId, null);
+  });
+});

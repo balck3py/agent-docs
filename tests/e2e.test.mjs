@@ -306,7 +306,7 @@ describe("agent-docs end-to-end", () => {
     assert.deepEqual(methods, ["GET"]);
   });
 
-  it("serves all seven MCP tools over stdio without leaking credentials to ordinary reads", async () => {
+  it("serves document and folder MCP tools over stdio without leaking credentials to ordinary reads", async () => {
     const child = spawn(process.execPath, [path.resolve(__dirname, "../cli/mcp.mjs")], {
       env: { ...process.env, AGENT_DOCS_URL: server.url, AGENT_DOCS_TOKEN: "e2e-ai-token" },
     });
@@ -333,12 +333,18 @@ describe("agent-docs end-to-end", () => {
       assert.equal(init.result.protocolVersion, "2025-06-18");
       child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
       const { tools } = (await rpc("tools/list")).result;
-      assert.equal(tools.length, 7);
+      assert.equal(tools.length, 10);
       assert.doesNotMatch(JSON.stringify(tools), /\p{Script=Han}/u);
       for (const name of ["create_document", "update_document"]) {
         assert.match(tools.find(t => t.name === name).inputSchema.properties.content.description, /Fill.*transparent/);
       }
-      const created = await call("create_document", { slug, content: "first" });
+      const folder = await call("manage_folder", { action: "create", name: "MCP" });
+      const created = await call("create_document", { slug, content: "first", folderId: folder.id });
+      assert.equal(created.folderId, folder.id);
+      assert.equal((await call("list_folders", {})).docs.find(d => d.id === slug).folderId, folder.id);
+      await call("move_documents", { slugs: [slug], unfile: true });
+      assert.equal((await call("list_folders", {})).docs.find(d => d.id === slug).folderId, null);
+      await call("manage_folder", { action: "delete", id: folder.id });
       assert.equal(created.url, `${server.url}/${slug}.html`);
       assert.equal(created.visibility, "private");
       assert.match(created.warnings[0], /viewport/);
@@ -375,6 +381,37 @@ describe("agent-docs end-to-end", () => {
       child.stdin.end();
       await runCli(["delete", slug]);
     }
+  });
+
+  it("organizes folders via CLI and enforces read-only and guest access on the API", async () => {
+    const cli = async (...args) => JSON.parse(await runCli(args));
+    const url = server.url + "/api/folders";
+    assert.equal((await fetch(url)).status, 401);
+    const root = await cli("folders", "create", "Design");
+    const child = await cli("folders", "create", "Drafts", "--parent", root.id);
+    assert.equal(child.parentId, root.id);
+    const file = path.join(tmpDir, "folder.html");
+    await fs.writeFile(file, "<p>Example</p>");
+    const doc = await cli("push", file, "--slug", "example", "--folder", child.id, "--shared");
+    assert.equal(doc.folderId, child.id);
+    const query = new URL(doc.shareUrl).search;
+    assert.equal((await fetch(url + query)).status, 401);
+    const guest = await (await fetch(server.url + "/api/docs/example" + query)).json();
+    assert.ok(!("folderId" in guest || "stateId" in guest));
+    await cli("folders", "rename", child.id, "Final");
+    await cli("folders", "move", child.id, "--parent", "root");
+    await cli("move", "example", "--folder", root.id);
+    const library = await cli("folders");
+    assert.equal(library.docs.find(d => d.id === "example").folderId, root.id);
+    assert.equal(library.folders.find(f => f.name === "Final").parentId, null);
+    process.env.DOCS_READ_ONLY = "1";
+    try {
+      assert.ok((await cli("folders")).readOnly);
+      await assert.rejects(cli("folders", "delete", root.id), /403/);
+    } finally { delete process.env.DOCS_READ_ONLY; }
+    await cli("folders", "delete", root.id);
+    await cli("folders", "delete", child.id);
+    await cli("delete", "example");
   });
 
   it("round trips Markdown and manages individual review links through the CLI", async () => {
@@ -452,6 +489,13 @@ describe("agent-docs end-to-end", () => {
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "X-Agent-Docs": "edit" },
     });
     const admin = "e2e-ai-token";
+    for (const token of ["editor", "reader"]) {
+      for (const method of ["GET", "POST"]) {
+        assert.equal((await fetch(server.url + "/api/folders", { method, headers: { Authorization: "Bearer " + token } })).status, 403);
+      }
+    }
+    assert.equal((await request("editor", "", "POST", { slug: "team-x", folderId: null, content: "x" })).status, 403);
+    assert.equal((await request("editor", "/team-review", "PUT", { folderId: null, content: "x" })).status, 403);
     const create = (token, slug, visibility) => request(token, "", "POST", { slug, visibility, content: "v1" });
     const path = "/team-review";
     const result = await (await create(admin, "team-review", "shared")).json();

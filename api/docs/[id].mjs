@@ -54,6 +54,9 @@ export default async function handler(req, res) {
     if (req.method === "PUT") {
       requireEdit(auth, id);
       const body = await readJsonBody(req);
+      if (!auth.isPrivileged && body.folderId !== undefined) {
+        throw new HttpError(403, "FORBIDDEN", "Administrator access required for folders");
+      }
       const updated = await service.addVersion(id, body, { origin });
       return sendJson(res, 200, responseFor(auth, updated), { "Cache-Control": "no-store" });
     }

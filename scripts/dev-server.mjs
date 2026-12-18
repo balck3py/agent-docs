@@ -1,3 +1,4 @@
+import foldersHandler from "../api/folders.mjs";
 import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import http from "node:http";
@@ -57,6 +58,7 @@ export function createDevRequestListener() {
       req.query = query;
       return authHandler(req, res);
     }
+    if (pathname === "/api/folders") return foldersHandler(req, res);
     if (pathname === "/api/docs") {
       req.query = query;
       return docsHandler(req, res);

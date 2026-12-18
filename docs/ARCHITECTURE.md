@@ -166,3 +166,35 @@ A reader can list and view matching documents and history. An editor can also cr
 - Each document keeps its original format and viewer URL. Markdown supports headings, lists, quotes, code, bold and HTTP(S) links. Raw HTML stays literal. SVG previews use an image data URL. After modifying the theme bridge or templates run `node scripts/template-csp.mjs` to refresh the dashboard script hashes. The test suite checks for drift.
 - The latest HTML snapshot can opt in via `data-agent-state` as in [the checklist](../public/templates/launch-checklist.html). The data controls are in version history. On **Save data** the host sends `agent-docs:save` and expects JSON-compatible data on the transferred port. On **Load data** the host sends `agent-docs:load` with the saved data. The host ignores unsolicited storage requests. Only load data into trusted apps.
 - The state file is shared by authorized editors, separate from snapshot history and limited to 64 KiB including the revision envelope. A stale revision returns 409. Restoring source does not restore app data. Private copies start empty. Git history retains earlier writes, including deleted files and past links. Use private storage and avoid secrets or high-frequency writes.
+
+### Library folders
+
+Owners and administrator AI clients can use `GET /api/folders` to read `{ folders, docs, readOnly }`. Each folder has a stable `id`, a `name`, a nullable `parentId` and a creation time. Document summaries include a nullable `folderId`. A scoped credential or guest link never grants access to this endpoint. A read-only deployment blocks changes.
+
+Send JSON to `POST /api/folders`. Use the IDs returned by the list or create operation.
+
+| Action | Example request | Result |
+| --- | --- | --- |
+| Create | `{"action":"create","name":"Backend","parentId":"<engineering-id>"}` | Folder record. Omit parentId at the root. |
+| Rename | `{"action":"rename","id":"<id>","name":"Storage"}` | Updated record |
+| Move a folder | `{"action":"move","id":"<id>","parentId":null}` | Move the entire subtree to the root or specify another parent ID |
+| Move documents | `{"action":"assign","slugs":["design","review"],"folderId":"<id>"}` | One write for the batch. Use null to unfile. |
+| Delete a folder | `{"action":"delete","id":"<id>"}` | Unfile direct documents and promote child folders one level |
+
+Sibling names are unique ignoring case. Rename conflicting siblings before moving or promoting them. The server rejects cycles, unknown destinations and batches containing missing documents. Names support Unicode up to 100 UTF-16 code units and exclude slashes and control characters.
+
+The private store creates `docs/_folders.json` on first use. Folder operations use the same SHA conflict retries as the document index. Assignments reference document instances using the internal state ID and creation time, with a creation-time fallback for old index rows. No data migration is needed. A move leaves document URLs, permissions, revisions, and update times unchanged.
+
+Administrators may supply `folderId` on `POST /api/docs` and `PUT /api/docs/:slug`. Omit it to preserve placement on update. New documents default to unfiled. Publication and placement are separate writes. If the document was published but placement failed, the response includes the normal URL and a warning. Retry only the assignment.
+
+```bash
+node cli/agent-docs.mjs folders create Engineering
+node cli/agent-docs.mjs folders create Backend --parent "$ENGINEERING_ID"
+node cli/agent-docs.mjs folders
+node cli/agent-docs.mjs push design.html --slug design --folder "$BACKEND_ID"
+node cli/agent-docs.mjs move design review --folder "$BACKEND_ID"
+node cli/agent-docs.mjs move review --folder unfiled
+node cli/agent-docs.mjs folders rename "$BACKEND_ID" Storage
+node cli/agent-docs.mjs folders move "$BACKEND_ID" --parent root
+node cli/agent-docs.mjs folders delete "$ENGINEERING_ID"
+```

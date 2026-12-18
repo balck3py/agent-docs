@@ -14,13 +14,22 @@ Commands:
       Print the shared Agent Docs authoring skill offline.
   check <file|-> [--format html|md|svg]
       Check common layout and theme issues locally without uploading.
-  push <file|-> --slug <slug> [--format html|md|svg] [--title <text>] [--note <text>] [--shared] [--update] [--base <num>]
+  push <file|-> --slug <slug> [--format html|md|svg] [--title <text>] [--note <text>] [--shared] [--update] [--base <num>] [--folder <id>]
       Create a new document (v1) or append a new version (--update).
       Use '-' as file path to read source from stdin.
   pull <slug> [--v <num>] [--raw]
       Fetch document metadata and source (latest or specific version).
   list
       List all documents.
+  folders
+      List the folder tree and document assignments (administrator).
+  folders create <name> [--parent <id>]
+  folders rename <id> <name>
+  folders move <id> --parent <id|root>
+  folders delete <id>
+      Unfile direct documents and promote subfolders. Keep all documents.
+  move <slug> [more slugs...] --folder <id|unfiled>
+      Organize existing documents without publishing versions.
   restore <slug> --v <num> [--base <num>]
       Append a copy of an earlier snapshot as a new version.
   share <slug> [--v <num> | --all | --revoke | --rotate]
@@ -102,9 +111,26 @@ async function main() {
   if (!baseUrl) throw new Error("AGENT_DOCS_URL (or --url) is required");
   if (!token) throw new Error("AGENT_DOCS_TOKEN (or --token) is required");
 
+  if (cmd === "folders" || cmd === "move") {
+    const [, action, id, name] = positional;
+    const parentId = flags.parent === "root" ? null : flags.parent;
+    let body;
+    if (cmd === "move") {
+      if (!action || !flags.folder) throw new Error("Usage: move <slug...> --folder <id|unfiled>");
+      body = { action: "assign", slugs: positional.slice(1), folderId: flags.folder === "unfiled" ? null : flags.folder };
+    } else if (action === "create" && id && positional.length === 3) body = { action, name: id, parentId };
+    else if (action === "rename" && id && name && positional.length === 4) body = { action, id, name };
+    else if (action === "move" && id && flags.parent && positional.length === 3) body = { action, id, parentId };
+    else if (action === "delete" && id && positional.length === 3) body = { action, id };
+    else if (action !== undefined) throw new Error("Invalid folder command. Run with --help for usage.");
+    const result = await apiRequest(baseUrl, token, "/api/folders", body ? { method: "POST", body } : {});
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
   if (cmd === "push") {
     const file = positional[1];
-    if (!file) throw new Error("Usage: push <file|-> --slug <slug> [--format html|md|svg] [--title ...] [--note ...] [--shared] [--update] [--base <num>]");
+    if (!file) throw new Error("Usage: push <file|-> --slug <slug> [--format html|md|svg] [--title ...] [--note ...] [--shared] [--update] [--base <num>] [--folder <id>]");
     const content = file === "-" ? await readStdin() : await fs.readFile(file, "utf8");
     const slug = flags.slug;
 
@@ -115,12 +141,13 @@ async function main() {
         body: {
           content,
           format: flags.format,
+          folderId: flags.folder,
           ...(flags.base !== undefined ? { baseVersion: flags.base } : {}),
           ...(flags.title !== undefined ? { title: flags.title } : {}),
           ...(flags.note !== undefined ? { note: flags.note } : {}),
         },
       });
-      process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility, warnings: data.warnings }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility, folderId: data.folderId, warnings: data.warnings }, null, 2)}\n`);
       return;
     }
 
@@ -131,11 +158,12 @@ async function main() {
         ...(flags.title ? { title: flags.title } : {}),
         ...(flags.note ? { note: flags.note } : {}),
         format: flags.format,
+        folderId: flags.folder,
         visibility: flags.shared ? "shared" : "private",
         content,
       },
     });
-    process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility, warnings: data.warnings }, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ id: data.id, version: data.version, url: data.url, shareUrl: data.shareUrl, visibility: data.visibility, folderId: data.folderId, warnings: data.warnings }, null, 2)}\n`);
     return;
   }
 
