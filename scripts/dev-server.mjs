@@ -16,6 +16,7 @@ const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
 const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
 const dashboardPolicy = config.headers.find(h => h.source === "/").headers.find(h => h.key === "Content-Security-Policy").value;
 const MIME_TYPES = {
+  ".svg": "image/svg+xml",
   ".md": "text/markdown; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -88,6 +89,7 @@ export function createDevRequestListener() {
       return docByIdHandler(req, res);
     }
 
+    if (pathname === "/favicon.svg") return serveStatic(res, "favicon.svg");
     if (pathname === "/agent-docs/SKILL.md") return serveStatic(res, "agent-docs/SKILL.md", "sandbox");
     if (/^\/templates\/[a-z-]+\.(html|md|svg)$/.test(pathname)) {
       return serveStatic(res, pathname.slice(1), "sandbox");

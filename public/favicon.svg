@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Agent Docs">
+  <defs>
+    <linearGradient id="front" gradientUnits="userSpaceOnUse" x1="74" y1="0" x2="10" y2="103">
+      <stop stop-color="#d9b6ff"/>
+      <stop offset=".47" stop-color="#935cff"/>
+      <stop offset="1" stop-color="#6036f2"/>
+    </linearGradient>
+  </defs>
+  <path fill="#7443ef" d="M70 43.75 93 83 140 109 93 22Q84 9 70 16Z"/>
+  <path fill="url(#front)" d="M0 109 53 11C60.5-3.5 79.5-3.5 87 11L94 24C88 14 82 27 77 34L70 43.75 47 83Z"/>
+  <path fill="#a16aff" d="M70 78.75 105 96.25 70 113.75 35 96.25Z"/>
+  <path fill="#8550ff" d="M46 112.75 70 124.75 94 112.75 109 120.5 70 140 31 120.5Z"/>
+</svg>
