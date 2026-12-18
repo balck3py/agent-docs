@@ -1,14 +1,18 @@
+import { initFolders } from "./_folders.js";
 import { apiJson, showToast, formatTime, withBusy } from "./_ui.js";
 import { covers } from "./_covers.js";
 import { initTemplates } from "./_templates.js";
 
 const el = id => document.getElementById(id);
-const search = el("search-input"), list = el("docs-list"), menu = el("doc-menu");
+const search = el("search-input"), list = el("docs-list");
+let menu = el("doc-menu"), refreshId = 0;
 const sort = el("sort"), format = el("format");
 const openTemplates = initTemplates(apiJson);
 const previews = covers();
 let documents = [], filter = "all", role, readOnly = true, trigger, renameId;
 const mayCreate = () => !readOnly && ["owner", "editor"].includes(role);
+
+const folders = initFolders({ refresh, resetFilters, showMenu, closeActions });
 
 function view(mode) {
   list.dataset.mode = mode;
@@ -29,8 +33,6 @@ function card(doc) {
   const row = el("library-item").content.firstElementChild.cloneNode(true);
   const title = doc.title || doc.id;
   const link = row.querySelector("a");
-  link.href = "/" + encodeURIComponent(doc.id) + ".html";
-  link.title = title + " · " + link.pathname;
   row.querySelector("strong").textContent = title;
   const time = row.querySelector("time");
   const date = new Date(doc.updatedAt);
@@ -55,6 +57,7 @@ function card(doc) {
   const button = row.querySelector("button");
   button.setAttribute("aria-label", "Actions for " + title);
   button.onclick = () => showActions(doc, button, link.href);
+  folders.wire(row, doc);
   return row;
 }
 
@@ -62,10 +65,11 @@ function render() {
   closeActions();
   const query = search.value.trim().toLowerCase();
   const filtered = documents.filter(doc =>
-    (filter === "all" || doc.visibility === filter) &&
+    folders.matches(doc, query, filter) &&
     (format.value === "all" || (doc.format || "html") === format.value) &&
     (!query || doc.id.includes(query) || doc.title?.toLowerCase().includes(query))
   );
+  folders.render(query, filter, filtered);
   for (const tab of document.querySelectorAll("[data-filter]")) {
     tab.setAttribute("aria-pressed", tab.dataset.filter === filter);
   }
@@ -75,11 +79,17 @@ function render() {
     + (!mayCreate() ? " · Read only" : "");
   el("clear-filters").hidden = !query && filter === "all" && format.value === "all";
   el("empty-state").hidden = filtered.length > 0;
-  el("empty-state").textContent = documents.length ? "No documents match these filters."
+  el("empty-state").textContent = folders.inside() && !query && filter === "all" && format.value === "all"
+    ? mayCreate() ? "No documents here yet. Move documents here from your library or start from a template." : "No documents in this folder."
+    : documents.length ? "No documents match these filters."
     : mayCreate() ? "Publish a document with your agent or start with a template." : "No documents available.";
   // Filtering leaves the current snapshots mounted.
-  const visible = new Set(filtered.map(doc => doc.id));
-  for (const row of list.children) row.hidden = !visible.has(row.dataset.id);
+  const visible = new Map(filtered.map(doc => [doc.id, doc]));
+  for (const row of list.children) {
+    const doc = visible.get(row.dataset.id);
+    row.hidden = !doc;
+    if (doc) folders.showLocation(row, doc, query);
+  }
 }
 
 function sortDocuments() {
@@ -110,17 +120,28 @@ function clearDocs() {
 }
 
 async function refresh() {
+  const request = ++refreshId;
   el("retry-library").hidden = true;
   el("doc-count").textContent = "Loading documents…";
   try {
-    const data = await apiJson("/api/docs");
-    clearDocs();
+    const data = await apiJson(role === "owner" ? "/api/folders" : "/api/docs");
+    if (request !== refreshId) return;
+    // Folder-only changes should not refetch or remount the private previews.
+    const previous = new Map(documents.map(doc => [doc.id, doc]));
+    const keepRows = data.readOnly === readOnly && data.docs.length === documents.length &&
+      data.docs.every(doc => {
+        const old = previous.get(doc.id);
+        return old && ["createdAt", "updatedAt", "latest", "title", "format", "visibility", "linkCount"]
+          .every(key => old[key] === doc[key]);
+      });
+    if (!keepRows) clearDocs();
     readOnly = data.readOnly;
     documents = data.docs;
+    folders.load(data, role === "owner");
     sortDocuments();
     el("new-document").hidden = !mayCreate();
-    el("starters").hidden = false;
-    el("starter-heading").textContent = mayCreate() ? "Make something new" : "Templates";
+    el("browse-templates").hidden = mayCreate();
+    if (keepRows) return render();
     const rows = documents.map(doc => {
       const row = card(doc);
       row.dataset.id = doc.id;
@@ -129,7 +150,9 @@ async function refresh() {
     list.replaceChildren(...rows);
     render();
   } catch (err) {
+    if (request !== refreshId) return;
     clearDocs();
+    folders.reset();
     el("doc-count").textContent = err.message;
     el("retry-library").hidden = false;
   }
@@ -143,13 +166,24 @@ function closeActions(returnFocus = false) {
   trigger = null;
 }
 
-function showActions(doc, button, url) {
+function showMenu(target, button) {
   const previous = trigger;
   closeActions();
   if (previous === button) return;
+  menu = target;
   trigger = button;
   trigger.setAttribute("aria-expanded", "true");
+  menu.hidden = false;
+  positionActions();
+  menu.querySelector(":is(button,a):not([hidden])")?.focus({ preventScroll: true });
+}
+
+function showActions(doc, button, url) {
   const owner = role === "owner";
+  el("move-doc").onclick = () => {
+    closeActions(true);
+    folders.move([doc.id]);
+  };
   const shared = doc.visibility === "shared";
   el("open-doc").href = url;
   el("copy-doc").href = url + "#duplicate";
@@ -199,9 +233,7 @@ function showActions(doc, button, url) {
       dialog.showModal();
     };
   }
-  menu.hidden = false;
-  positionActions();
-  el("open-doc").focus({ preventScroll: true });
+  showMenu(el("doc-menu"), button);
 }
 
 function positionActions() {
@@ -227,10 +259,10 @@ el("rename-form").onsubmit = async event => {
   });
 };
 document.addEventListener("click", e => {
-  if (!menu.contains(e.target) && !e.target.closest(".item-actions")) closeActions();
+  if (!menu.contains(e.target) && !e.target.closest(".item-actions, .folder-actions, #new-document")) closeActions();
 });
 document.addEventListener("focusin", e => {
-  if (!menu.contains(e.target) && !e.target.closest(".item-actions")) closeActions();
+  if (!menu.contains(e.target) && !e.target.closest(".item-actions, .folder-actions, #new-document")) closeActions();
 });
 window.addEventListener("resize", () => closeActions());
 window.addEventListener("scroll", positionActions, { passive: true });
@@ -246,14 +278,19 @@ document.addEventListener("keydown", e => {
 for (const b of document.querySelectorAll("[data-filter]")) {
   b.onclick = () => { filter = b.dataset.filter; render(); };
 }
-for (const b of document.querySelectorAll("[data-template], #new-document")) {
-  b.onclick = () => openTemplates(b.dataset.template, mayCreate());
-}
-el("clear-filters").onclick = () => {
+el("new-document").onclick = event => showMenu(el("new-menu"), event.currentTarget);
+el("new-template").onclick = () => {
+  closeActions(true);
+  openTemplates(mayCreate(), folders.destination());
+};
+el("browse-templates").onclick = () => openTemplates(false);
+
+function resetFilters() {
   filter = format.value = "all";
   search.value = "";
   render();
-};
+}
+el("clear-filters").onclick = resetFilters;
 sort.onchange = sortCards;
 format.onchange = search.oninput = render;
 el("retry-library").onclick = refresh;
@@ -266,7 +303,8 @@ async function session() {
   document.body.classList.toggle("in-library", auth.authenticated);
   if (auth.authenticated) return refresh();
   clearDocs();
-  el("starters").hidden = el("new-document").hidden = true;
+  folders.reset();
+  el("browse-templates").hidden = el("new-document").hidden = true;
   search.value = "";
   filter = format.value = "all";
   el("owner-token").focus();
@@ -285,6 +323,8 @@ el("login-form").onsubmit = async event => {
   }
 };
 el("logout-btn").onclick = () => withBusy(el("logout-btn"), async () => {
+  refreshId++;
+  folders.reset();
   // Stop queued private thumbnail reads before invalidating the session.
   clearDocs();
   try {

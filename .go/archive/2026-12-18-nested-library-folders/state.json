@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "topic": "nested-library-folders",
+  "size": "L",
+  "phase": "archived",
+  "reviewStatus": "passed",
+  "project": "agent-docs",
+  "supersedes": "agent-docs-v1-mvp",
+  "tasks": {
+    "done": 8,
+    "total": 8
+  },
+  "lastAgent": null,
+  "createdAt": "2026-12-18T05:45:48.310Z",
+  "updatedAt": "2026-12-18T06:50:04.085Z",
+  "archivedAt": "2026-12-18T06:50:04.085Z",
+  "archivePath": ".go/archive/2026-12-18-nested-library-folders/SUMMARY.md"
+}

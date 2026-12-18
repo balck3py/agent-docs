@@ -291,9 +291,42 @@ body {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   z-index: 2;
 }
-.identity { min-width: 0; position: relative; justify-self: start; max-width: 100%; }
-#dashboard { display: flex; color: var(--accent); }
+.identity { min-width: 0; position: relative; container-type: inline-size; gap: 0; }
+#dashboard {
+  display: block; padding: 8px 10px; margin-bottom: 4px;
+  font-size: 13px; color: var(--text); text-decoration: none; border-radius: 7px;
+}
+#dashboard:hover, #ancestors[popover] a:hover { background: var(--surface-hover); }
 #history { min-width: 0; }
+#workbench #history { padding-inline: 5px; }
+#reader-path, #ancestors:not([popover]) {
+  display: flex; align-items: center; white-space: nowrap;
+}
+#reader-path { flex: none; max-width: 52%; color: var(--muted); font-size: 13px; }
+#reader-path a { padding-block: 7px; color: inherit; text-decoration: none; }
+#reader-path a:hover, #reader-path a:focus-visible { text-decoration: underline; color: var(--accent); }
+@supports not selector(:popover-open) {
+  #reader-path { overflow-x: auto; }
+  #reader-path > a { flex: none; }
+}
+#reader-path > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#ancestors:not([popover]) { flex: none; }
+#ancestors:not([popover]) a::after, #reader-path::after {
+  content: "/"; margin-inline: 7px; color: var(--muted);
+}
+#reader-path::after { margin-right: 2px; }
+#workbench #more-folders { flex: none; padding: 6px 4px; margin-right: 3px; }
+#ancestors[popover] {
+  position: fixed; inset: var(--toolbar) auto auto 8px; margin: 0;
+  padding: 6px; max-width: calc(100vw - 16px); max-height: 55dvh; overflow: auto;
+  border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+  color: var(--text); background: var(--surface); white-space: normal; overflow-wrap: anywhere;
+}
+#ancestors[popover] a { display: block; padding-inline: 12px; border-radius: 6px; }
+@container (max-width: 350px) {
+  #revision { display: none; }
+  #reader-path { max-width: 46%; }
+}
 #doc-title, .version-item-note {
   overflow: hidden;
   white-space: nowrap;
@@ -409,7 +442,6 @@ dialog label { display: block; margin: 18px 0 6px; font-size: 14px; font-weight:
   #workbench { grid-template-columns: minmax(0, 1fr) auto; padding: 8px; gap: 6px; }
   .actions { grid-column: 2; grid-row: 1; gap: 3px; }
   #layouts { grid-column: 1/-1; justify-self: center; }
-  .identity { gap: 2px; }
   #history-panel { z-index: 3; }
 }
 @media(max-width: 560px) {
@@ -418,17 +450,10 @@ dialog label { display: block; margin: 18px 0 6px; font-size: 14px; font-weight:
   #layouts button { flex: 1; }
   #workbench .btn { padding: 8px; font-size: 12px; }
   #history { gap: 4px; }
-  #dashboard svg { width: 22px; }
   #revision { font-size: 11px; }
   #doc-title { font-size: 13px; }
   #share svg { display: none; }
   #download-menu { right: -38px; }
-}
-@media(max-width: 390px) {
-  #history { display: grid; grid-template-columns: minmax(0, 1fr) auto; text-align: left; row-gap: 0; }
-  #revision { grid-column: 1; }
-  .history-caret { grid-column: 2; grid-row: 1 / 3; }
-  #doc-title { grid-row: 1; grid-column: 1; }
 }
 /* Link management */
 #links { max-height: 30vh; overflow: auto; }

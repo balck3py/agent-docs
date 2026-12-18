@@ -41,7 +41,7 @@
           <h1 id="library-heading">Your library</h1>
           <label class="library-search">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-            <input id="search-input" type="search" placeholder="Search" aria-label="Search by title or slug" autocomplete="off" aria-keyshortcuts="/">
+            <input id="search-input" type="search" placeholder="Search library" aria-label="Search the whole library" autocomplete="off" aria-keyshortcuts="/">
             <kbd>/</kbd>
           </label>
           <label class="theme-picker" title="Appearance">
@@ -55,9 +55,11 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5"/></svg>
           </button>
         </div>
+        <nav id="folder-path" aria-label="Folder path" hidden></nav>
         <div class="library-nav">
           <div class="library-tabs" role="group" aria-label="Access">
             <button data-filter="all" aria-pressed="true">All documents</button>
+            <button data-filter="unfiled" id="unfiled" aria-pressed="false" hidden>Unfiled</button>
             <button data-filter="private" aria-pressed="false">Private</button>
             <button data-filter="shared" aria-pressed="false">Shared</button>
           </div>
@@ -84,37 +86,79 @@
                 <option value="updatedAt">Last updated</option><option value="createdAt">Date created</option><option value="title">Title A–Z</option>
               </select>
             </label>
-            <button id="new-document" hidden>New <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button id="new-document" aria-expanded="false" aria-controls="new-menu" hidden>New <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button id="browse-templates" hidden>Templates</button>
           </div>
         </div>
-        <section id="starters" aria-labelledby="starter-heading" hidden>
-          <h2 id="starter-heading">Make something new</h2>
-          <div class="starter-row">
-            <button data-template="blank.html">
-              <span class="tile page-tile"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M9 3h12l8 8v18q0 4-4 4H9q-3 0-3-4V7q0-4 3-4ZM20 3v7q0 3 3 3h6"/></svg></span>Document
+        <section id="folder-section" hidden aria-label="Folders">
+          <div class="folder-bar">
+            <button id="toggle-folders" aria-expanded="true" aria-controls="folder-list">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>Folders
             </button>
-            <button data-template="pitch-deck.html">
-              <span class="tile slides-tile"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M2 4h32M5 4v17q0 5 5 5h16q5 0 5-5V4M18 26l-6 7m6-7 6 7"/></svg></span>Slides
-            </button>
-            <button data-template="flow.svg">
-              <span class="tile flow-tile"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="12" width="11" height="12" rx="3"/><rect x="23" y="3" width="10" height="10" rx="3"/><rect x="23" y="23" width="10" height="10" rx="3"/><path d="M14 18h4m5-10h-2q-3 0-3 3v14q0 3 3 3h2"/></svg></span>Diagram
-            </button>
-            <button data-template="" aria-label="More templates" title="More templates"><span class="tile more-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></span></button>
+            <button id="expand-folders" hidden>Show all</button>
+            <button id="add-folder" hidden>+ New folder</button>
           </div>
+          <div id="folder-list"></div>
         </section>
         <div class="library-status">
           <span id="doc-count" role="status"></span>
           <button id="clear-filters" hidden>Clear filters</button>
+          <button id="select-docs" hidden>Select</button>
+        </div>
+        <div id="selection-bar" hidden>
+          <span id="selection-count" role="status"></span>
+          <button id="select-all">Select all</button>
+          <button id="move-selected">Move to…</button>
+          <button id="cancel-selection">Cancel</button>
         </div>
         <div id="docs-list" class="library-items" data-mode="grid"></div>
         <p id="empty-state" hidden></p>
         <button id="retry-library" hidden>Try again</button>
       </section>
     </main>
-    <div id="doc-menu" role="group" aria-label="Document actions" hidden>
+    <div id="new-menu" class="library-menu" role="group" aria-label="New" hidden>
+      <button id="new-folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h7l2 3h9v11zM9 14h6m-3-3v6"/></svg>New folder</button>
+      <button id="new-template"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"/></svg>From template</button>
+    </div>
+    <div id="folder-menu" class="library-menu" role="group" aria-label="Folder actions" hidden>
+      <button id="folder-open">Open</button>
+      <button id="folder-create">New subfolder</button>
+      <button id="folder-rename">Rename</button>
+      <button id="folder-move">Move to…</button>
+      <button id="folder-delete">Delete folder</button>
+    </div>
+    <template id="folder-item">
+      <article class="folder-item">
+        <a class="folder-link">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/></svg>
+          <span><strong dir="auto"></strong><small></small></span>
+        </a>
+        <button class="icon-button folder-actions" aria-expanded="false" aria-controls="folder-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.2m6.7 0h.2m6.7 0h.2"/></svg></button>
+      </article>
+    </template>
+    <dialog id="folder-editor" aria-labelledby="folder-title">
+      <h2 id="folder-title">New folder</h2>
+      <form id="folder-form">
+        <label>Name<input class="input" id="folder-name" required maxlength="100" autocomplete="off" dir="auto" /></label>
+        <p class="muted" id="folder-parent"></p>
+        <p id="folder-error" class="error-text" role="alert"></p>
+        <div class="folder-buttons"><button type="button" class="btn" id="folder-cancel">Cancel</button>
+          <button id="folder-save" class="btn btn-primary">Create</button></div>
+      </form>
+    </dialog>
+    <dialog id="move-dialog" aria-labelledby="move-heading">
+      <h2 id="move-heading">Move to</h2>
+      <input id="move-search" class="input" type="search" placeholder="Search folders" aria-label="Search folders"/>
+      <div id="destinations"></div>
+      <p id="move-error" class="error-text" role="alert"></p>
+      <div class="folder-buttons"><button class="btn" id="move-new">+ New folder</button>
+        <button class="btn" id="move-cancel">Cancel</button></div>
+    </dialog>
+    <div class="library-menu" id="doc-menu" role="group" aria-label="Document actions" hidden>
       <a id="open-doc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h7v7m0-7L9 15M9 5H4v15h15v-5"/></svg>Open document</a>
       <button id="rename-doc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 13-13 4 4L8 20l-5 1ZM14 6l4 4"/></svg>Rename</button>
       <a id="copy-doc"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 15H3V3h12v1"/></svg>Duplicate</a>
+      <button id="move-doc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h7l2 3h9v11zM8 14h8m-3-3 3 3-3 3"/></svg>Move to…</button>
       <button id="copy-address"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14l4-4m-6 1-2 2a4 4 0 0 0 6 6l2-2m-4-10 2-2a4 4 0 0 1 6 6l-2 2"/></svg>Copy link</button>
       <a id="manage-doc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M6 10H3v11h18V10h-3"/></svg><span>Share</span></a>
       <button id="stop-sharing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10 6l2-2a5 5 0 0 1 7 7l-1 1M6 12l-1 1a5 5 0 0 0 7 7l2-2"/></svg>Revoke all links</button>
@@ -122,13 +166,14 @@
     </div>
     <template id="library-item">
       <article class="library-item">
+        <input type="checkbox" class="pick-doc" hidden>
         <a class="document-link">
           <div class="cover" aria-hidden="true">
             <div class="fallback"><svg viewBox="0 0 36 36"><path d="M9 3h12l8 8v18q0 4-4 4H9q-3 0-3-4V7q0-4 3-4ZM20 3v7q0 3 3 3h6"/></svg><span></span></div>
           </div>
           <div class="caption">
             <strong></strong>
-            <span class="metadata"><time></time><span class="revision"></span><span class="access-icon"></span></span>
+            <span class="metadata"><time></time><span class="revision"></span><span class="doc-location" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h7l3 3h10v11H2Z"/></svg><span dir="auto"></span></span><span class="access-icon"></span></span>
           </div>
         </a>
         <button class="item-actions icon-button" aria-expanded="false" aria-controls="doc-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.2m6.7 0h.2m6.7 0h.2"/></svg></button>

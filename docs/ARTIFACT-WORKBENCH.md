@@ -130,10 +130,13 @@ sequenceDiagram
 | 工具 | 关键输入 | 结果 |
 | --- | --- | --- |
 | list_documents | 空对象 | 文档摘要 |
-| create_document | slug、content，可选 title、note、format | 私密 v1 |
+| list_folders | 空对象 | 管理员可见的文件夹层级与文档归属 |
+| manage_folder | action，可选 id、name、parentId | 创建、重命名、移动或删除文件夹 |
+| move_documents | slugs 和 folderId 或 unfile | 批量归类或移出文件夹，保留版本和链接 |
+| create_document | slug、content，可选 title、note、format、folderId | 私密 v1 |
 | get_document | slug，可选 version | 源码、版本和最新基线 |
 | list_versions | slug | 版本列表与修改说明 |
-| update_document | slug、content、baseVersion，可选 note | 追加新版本 |
+| update_document | slug、content、baseVersion，可选 note、folderId | 追加新版本 |
 | restore_version | slug、version、baseVersion | 追加旧快照的副本 |
 | share_document | slug、action，可选 version、label、expiresAt、linkId、scope | 新建独立链接或管理已有链接 |
 
@@ -145,7 +148,7 @@ sequenceDiagram
 
 ## 五、验收与发布
 
-1. 用 Node.js 20+ 运行 npm test，再按 README 启动本地服务。准备两份不同的 HTML，检查工具栏默认隐藏、展开和收起时浏览器窗口状态不变、四档阅读宽度、历史切换、HTML 下载和多页 PDF 导出。
+1. 用 Node.js 20+ 依次运行 npm ci 和 npm test，再按 README 启动本地服务。准备两份不同的 HTML，检查工具栏默认隐藏、展开和收起时浏览器窗口状态不变、四档阅读宽度、历史切换、HTML 下载和多页 PDF 导出。
 2. 在 v1 打开分享面板并固定 v1，另用访客会话检查。发布 v3 后，访客仍只能读 v1。轮换和撤销均应使旧链接在新请求中失效。
 3. 把 v1 恢复成 v4，再创建私密副本。确认副本只有一版、原文档仍有四版、旧的固定分享范围未扩大。
 4. 先升级服务端，再接入新版工具。旧服务端不识别 shareVersion，不能依赖它提供单版本授权。回退旧服务端之前要先撤销固定版本链接，避免被当作整份分享处理。

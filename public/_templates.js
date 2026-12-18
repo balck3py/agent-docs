@@ -15,7 +15,7 @@ export function initTemplates(apiJson) {
   const dialog = el("templates"), error = el("template-error");
   const submit = el("create-template"), previewFrame = el("template-preview");
   const applyTheme = themeFrame(previewFrame);
-  let choice, content, format;
+  let choice, content, format, folderId;
   async function select(index) {
     choice = index;
     const [file, title] = templates[index];
@@ -56,21 +56,25 @@ export function initTemplates(apiJson) {
     try {
       const result = await apiJson("/api/docs", { method: "POST", body: JSON.stringify({
         slug: el("template-slug").value, title: el("template-title").value,
-        content, format, visibility: "private", note: "Created from " + templates[choice][1],
+        content, format, folderId, visibility: "private", note: "Created from " + templates[choice][1],
       }) });
-      location.assign("/" + result.id + ".html");
+      if (folderId && result.folderId !== folderId) {
+        alert("Document created. Check its folder in the library before moving it again.");
+      }
+      location.assign(new URL(result.url, location.origin).pathname);
     } catch (err) {
       error.textContent = err.message;
       submit.disabled = false;
     }
   };
   const intro = el("template-intro").textContent;
-  return (file, canCreate) => {
+  return (canCreate, destination) => {
+    folderId = destination;
     el("templates-title").textContent = canCreate ? "Start a document" : "Templates";
     el("template-intro").textContent = canCreate ? intro : "Preview or download a template to use with your agent.";
     el("template-form").hidden = !canCreate;
     el("template-download").hidden = canCreate;
     dialog.showModal();
-    select(Math.max(0, templates.findIndex(([path]) => path === file)));
+    select(0);
   };
 }
