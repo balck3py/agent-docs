@@ -2,10 +2,10 @@
 
 ## Resume Snapshot
 
-- Phase `pending_archive`. Review passed. The user accepted the inline reader layout after the final Preview. No open implementation tasks.
+- Phase `archived`. Review passed. The user accepted the inline reader layout after the final Preview. No open implementation tasks.
 - Branch `feat/nested-library-folders` based on `main` at `2510f0d`. The previous change `agent-docs-v1-mvp` is archived.
 - The [design](design.md) describes the storage, permissions, URL and reader decisions. [Architecture](../../../docs/ARCHITECTURE.md#library-folders) covers the API and CLI.
-- Next workflow step is archival. Publishing the branch, merging and deploying to production remain separate actions.
+- The user requested archival followed by a merge to main and production deployment. The verification below records the accepted Preview before release.
 
 ## Tasks
 - [x] T1 Store and validate nested folders, assignments, safe deletion and retries.
@@ -34,4 +34,4 @@
 - Verified folder and document links, legacy URLs, renamed folders, version selection, guest isolation and unfiling in Chromium at widths from 320 to 1440 px.
 - Checked inline breadcrumbs and title alignment, collapsed parent navigation, Escape and the library link in the title menu at 320, 390, 560, 820, 821, 1024 and 1440 px. The folder and title center lines matched at each width. Verified long names and guest restrictions separately.
 - Vercel Preview `dpl_EdbZUXht6PSjjPvkhjc39n8Bh2ng` served `c3a222a` with the separate `data-preview` data branch. Verified the folder API, document metadata, Unicode and flat routes, template route, viewer toolbar markup, styles and scripts. Vercel appended a preview script outside the toolbar. Temporary automation access was revoked.
-- No production data writes or production deployment. The user accepted this Preview on 2026-12-18.
+- Preview testing left production data and deployment unchanged. The user accepted this Preview on 2026-12-18.
