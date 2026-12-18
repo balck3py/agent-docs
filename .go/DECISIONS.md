@@ -2,6 +2,12 @@
 
 Newest entries appear first. Before modifying an existing capability, check the latest entry here (e.g. A1 rather than A) and read its archived `SUMMARY.md` if deeper context is needed.
 
+## 2026-12-18 | reader-library-shortcut
+- **Meta**: Review: `passed` | Project: `agent-docs` | Supersedes: `nested-library-folders` | Archive: [`.go/archive/2026-12-18-reader-library-shortcut/SUMMARY.md`](archive/2026-12-18-reader-library-shortcut/SUMMARY.md)
+- **Background**: Moving the Library link into the document title menu cost a click. The user wanted the original shortcut back alongside the inline folder trail.
+- **Approach**: Restore the accessible home link at the left edge of the toolbar. Bundle the landing site's small purple A icon locally and reserve room for the title on narrow screens. Keep folder links, history controls and guest restrictions intact.
+- **Conclusion**: Owners and members can click the icon to return directly to the Library. The reader and Library tabs share the local SVG. Updated the local server, bilingual guides and regression coverage. All 46 tests passed. Chromium verified keyboard and pointer navigation, scoped members, guests and single-line layout from 320 to 1440 px.
+
 ## 2026-12-18 | nested-library-folders
 - **Meta**: Review: `passed` | Project: `agent-docs` | Supersedes: `agent-docs-v1-mvp` | Archive: [`.go/archive/2026-12-18-nested-library-folders/SUMMARY.md`](archive/2026-12-18-nested-library-folders/SUMMARY.md)
 - **Background**: The flat Library made related documents difficult to browse. Owners needed nested folders, memorable paths and a way back to each parent from the reader. Existing bookmarks, share permissions and immutable versions had to survive reorganization.

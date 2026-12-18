@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "topic": "reader-library-shortcut",
+  "size": "S",
+  "phase": "archived",
+  "reviewStatus": "passed",
+  "project": "agent-docs",
+  "supersedes": "nested-library-folders",
+  "tasks": {
+    "done": 2,
+    "total": 2
+  },
+  "lastAgent": null,
+  "createdAt": "2026-12-18T06:54:13.309Z",
+  "updatedAt": "2026-12-18T06:55:54.166Z",
+  "archivedAt": "2026-12-18T06:55:54.166Z",
+  "archivePath": ".go/archive/2026-12-18-reader-library-shortcut/SUMMARY.md"
+}
