@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "topic": "folder-ux-and-slug-prefix",
+  "size": "M",
+  "phase": "archived",
+  "reviewStatus": "passed",
+  "project": null,
+  "supersedes": "nested-library-folders",
+  "tasks": {
+    "done": 4,
+    "total": 4
+  },
+  "lastAgent": null,
+  "createdAt": "2026-12-21T02:40:31.224Z",
+  "updatedAt": "2026-12-21T05:57:44.449Z",
+  "archivedAt": "2026-12-21T05:57:44.449Z",
+  "archivePath": ".go/archive/2026-12-21-folder-ux-and-slug-prefix/SUMMARY.md"
+}

@@ -10,8 +10,15 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
   const narrow = matchMedia("(max-width:540px)"), medium = matchMedia("(max-width:840px)");
   let folders = new Map(), docs = [], current = null, owner = false, writable = false;
   let expanded = false, collapsed = false, selecting = false, visible = [], dragging;
-  let generation = 0;
+  let generation = 0, dragGhost = null;
   const selected = new Set();
+
+  function clearDragGhost() {
+    if (dragGhost) {
+      dragGhost.remove();
+      dragGhost = null;
+    }
+  }
 
   function lineage(id) {
     const result = [], seen = new Set();
@@ -67,6 +74,7 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
     editor.close();
     moveDialog.close();
     dragging = null;
+    clearDragGhost();
   }
 
   function navigate(id, push = true) {
@@ -93,7 +101,14 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
     path.replaceChildren();
     path.hidden = !current;
     if (!current) return;
-    for (const item of [{ name: root, id: null }, ...lineage(current)]) {
+    const items = [{ name: root, id: null }, ...lineage(current)];
+    items.forEach((item, index) => {
+      if (index > 0) {
+        const sep = document.createElement("span");
+        sep.setAttribute("aria-hidden", "true");
+        sep.textContent = "/";
+        path.append(sep);
+      }
       const link = document.createElement("a");
       link.textContent = item.name;
       link.dir = "auto";
@@ -101,7 +116,7 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
       if (item.id === current) link.setAttribute("aria-current", "page");
       enableDrop(link, item.id);
       path.append(link);
-    }
+    });
   }
 
   function limitRows() {
@@ -176,7 +191,9 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
     el("folder-error").textContent = "";
     el("folder-form").onsubmit = event => {
       event.preventDefault();
+      const cancel = el("folder-cancel");
       withBusy(el("folder-save"), async () => {
+        cancel.disabled = name.disabled = true;
         try {
           const input = folder ? { action: "rename", id: folder.id } : { action: "create", parentId };
           const result = await save({ ...input, name: name.value }, folder ? "Folder renamed" : "Folder created");
@@ -190,8 +207,10 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
             limitRows();
           }
         } catch (err) { el("folder-error").textContent = err.message; }
-      });
+        finally { cancel.disabled = name.disabled = false; }
+      }, folder ? "Saving…" : "Creating…");
     };
+    editor.oncancel = event => { if (el("folder-save").disabled) event.preventDefault(); };
     editor.showModal();
     name.select();
   }
@@ -233,21 +252,40 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
 
   function move(slugs, folder) {
     const search = el("move-search"), targets = el("destinations"), error = el("move-error");
+    const newBtn = el("move-new"), cancelBtn = el("move-cancel");
     const moving = new Set(slugs);
     const ids = new Set(docs.filter(doc => moving.has(doc.id)).map(d => d.folderId));
     const currentId = folder ? folder.parentId : ids.size === 1 ? [...ids][0] : undefined;
     el("move-heading").textContent = "Move " + (folder ? "folder" : count(slugs.length, "document"));
     search.value = error.textContent = "";
     let busy = false;
-    async function choose(id) {
+    function setBusy(on, clickedBtn) {
+      busy = on;
+      search.disabled = newBtn.disabled = cancelBtn.disabled = on;
+      if (on) {
+        for (const btn of targets.querySelectorAll("button")) btn.disabled = true;
+        if (clickedBtn) {
+          clickedBtn.setAttribute("aria-busy", "true");
+          clickedBtn.setAttribute("aria-label", clickedBtn.textContent + " (moving)");
+        }
+      } else {
+        if (clickedBtn) {
+          clickedBtn.removeAttribute("aria-busy");
+          clickedBtn.removeAttribute("aria-label");
+        }
+        if (moveDialog.open) draw();
+      }
+    }
+    async function choose(id, clickedBtn) {
       if (busy) return;
-      busy = true;
+      error.textContent = "";
+      setBusy(true, clickedBtn);
       try {
         if (folder) await save({ action: "move", id: folder.id, parentId: id }, "Folder moved");
         else await assign(slugs, id);
         moveDialog.close();
       } catch (err) { error.textContent = err.message; }
-      finally { busy = false; }
+      finally { setBusy(false, clickedBtn); }
     }
     function draw() {
       const query = search.value.trim().toLowerCase();
@@ -257,19 +295,22 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
       targets.replaceChildren(...options.filter(o => o.text.toLowerCase().includes(query)).map(({ id, text }) => {
         const button = document.createElement("button");
         button.textContent = text;
+        button.dataset.id = id === null ? "" : id;
         button.disabled = id === currentId;
         if (button.disabled) button.setAttribute("aria-current", "true");
-        button.onclick = () => choose(id);
+        button.onclick = () => choose(id, button);
         return button;
       }));
       if (!targets.childElementCount) targets.textContent = "No matching folders";
     }
-    el("move-new").hidden = !!folder;
-    el("move-new").onclick = () => edit(current, null, created => {
+    newBtn.hidden = !!folder;
+    newBtn.onclick = () => edit(current, null, created => {
       search.value = "";
       draw();
-      choose(created.id);
+      const btn = [...targets.querySelectorAll("button")].find(b => b.dataset.id === created.id);
+      choose(created.id, btn);
     });
+    moveDialog.oncancel = event => { if (busy) event.preventDefault(); };
     search.oninput = draw;
     draw();
     moveDialog.showModal();
@@ -322,11 +363,26 @@ export function initFolders({ refresh, resetFilters, showMenu, closeActions }) {
     };
     link.ondragstart = event => {
       dragging = selected.has(doc.id) ? [...selected] : [doc.id];
+      clearDragGhost();
+      dragGhost = document.createElement("div");
+      dragGhost.className = "drag-ghost";
+      dragGhost.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/></svg>';
+      const title = document.createElement("span");
+      title.textContent = doc.title || doc.id;
+      dragGhost.append(title);
+      if (dragging.length > 1) {
+        const badge = document.createElement("span");
+        badge.className = "drag-count";
+        badge.textContent = dragging.length;
+        dragGhost.append(badge);
+      }
+      document.body.append(dragGhost);
       event.dataTransfer.clearData();
       event.dataTransfer.setData("application/x-agent-docs", "move");
       event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setDragImage?.(dragGhost, 20, 18);
     };
-    link.ondragend = () => { dragging = null; };
+    link.ondragend = () => { dragging = null; clearDragGhost(); };
   }
 
   function enableDrop(node, folderId) {
