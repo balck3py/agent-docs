@@ -150,7 +150,7 @@ body {
   color: var(--accent-text);
 }
 
-.btn-primary:hover {
+.btn-primary:not(:disabled):hover {
   opacity: 0.92;
   background: var(--accent);
 }
