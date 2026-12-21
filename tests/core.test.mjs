@@ -650,4 +650,55 @@ describe("readable folder paths", () => {
     await change({ action: "delete", id: "a" });
     assert.equal((await open()).url, "/demo.html");
   });
+
+  it("strips leading numeric ordering prefixes from slugs without altering names or aliases", async () => {
+    const { change, library } = createDocService(createMemoryStore()).folders;
+    const create = (name, parentId) => change({ action: "create", name, parentId });
+
+    const cases = [
+      ["01.xxx xxx", "xxx-xxx"],
+      ["02。xxx", "xxx"],
+      ["03-xxx", "xxx-2"],
+      ["04：架构设计", "架构设计"],
+      ["05: API Docs", "api-docs"],
+      ["06.a.b-c", "ab-c"],
+    ];
+    for (const [name, expected] of cases) {
+      const folder = await create(name);
+      assert.equal(folder.name, name);
+      assert.equal(folder.slug, expected);
+    }
+
+    // Verify "03-xxx" without collision and "2026 Q1" (no delimiter after digits)
+    const solo = createDocService(createMemoryStore()).folders;
+    assert.equal((await solo.change({ action: "create", name: "03-xxx" })).slug, "xxx");
+    assert.equal((await solo.change({ action: "create", name: "2026 Q1" })).slug, "2026-q1");
+
+    // Edge cases that fall back to full name (use separate store to avoid dedup between "01"s)
+    for (const name of ["01.", "01.   ", "01.---"]) {
+      const edge = createDocService(createMemoryStore()).folders;
+      assert.equal((await edge.change({ action: "create", name })).slug, "01");
+    }
+
+    // Legacy record with trailing whitespace keeps exact raw name and falls back to full name
+    const store = createMemoryStore();
+    await store.putFile("docs/_folders.json", JSON.stringify({
+      folders: [{ id: "ws", name: "01.   ", parentId: null }],
+      assignments: {},
+    }));
+    const legacy = await createDocService(store).folders.library();
+    assert.equal(legacy.folders[0].slug, "01");
+
+    // Reserved-word collision dedup and rename alias preservation
+    const api1 = await create("01.API");
+    const api2 = await create("02.API");
+    assert.equal(api1.slug, "api-2");
+    assert.equal(api2.slug, "api-3");
+
+    const renamed = await change({ action: "rename", id: api1.id, name: "03.Overview" });
+    assert.equal(renamed.name, "03.Overview");
+    assert.equal(renamed.slug, "overview");
+    assert.deepEqual(renamed.aliases, ["api-2"]);
+    assert.equal((await library()).folders.find(f => f.id === api1.id).slug, "overview");
+  });
 });

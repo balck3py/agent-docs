@@ -43,14 +43,20 @@ async function apiJson(url, options = {}) {
   return data;
 }
 
-async function withBusy(btn, fn) {
+async function withBusy(btn, fn, busyText) {
   if (btn.disabled) return;
   btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  const hasBusyText = typeof busyText === "string" && busyText.length > 0;
+  const prevText = hasBusyText ? btn.textContent : null;
+  if (hasBusyText) btn.textContent = busyText;
   try {
     await fn();
   } catch (err) {
     showToast(err?.message || "Action failed");
   } finally {
+    if (hasBusyText) btn.textContent = prevText;
+    btn.removeAttribute("aria-busy");
     btn.disabled = false;
   }
 }
