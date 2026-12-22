@@ -1,0 +1,52 @@
+# Plan: Reader CSP, Authoring Checks, Mermaid & Landing SEO
+
+## Resume Snapshot
+- **Current Phase**: pending_archive (`reviewStatus: passed`)
+- **Next Task**: `/go-archive` (mandatory final step)
+- **Review Fixes Applied**:
+  - Fixed 3 Important + 1 Minor issues found in `public/_mermaid.js`: Unicode/CJK bare IDs in flowchart & sequenceDiagram; precomputed flowchart edge/label bounds preventing right/bottom viewBox clipping on back-edges, LR self-loops, and long labels; expanded sequenceDiagram multi-participant `Note over` padding and long `alt`/`opt`/`loop` control block box width + canvas right edge; made `injectMermaidHtml` idempotent via `data-agent-mermaid`.
+- **Files Modified**:
+  - `agent-docs`:
+    - `public/_palette.js` (`injectHead` BOM strip, `previewPolicy`, `applyPreviewPolicy`)
+    - `public/_scroll.js` (live viewer `applyPreviewPolicy`, `Number.isFinite(data.top)` guard)
+    - `public/_download.js` (print sandbox `applyPreviewPolicy`)
+    - `lib/authoring.mjs` (4 low-false-positive advisory checks with fix hints)
+    - `public/_mermaid.js` (new — zero-dep offline `flowchart`/`sequenceDiagram` SVG renderer + HTML sandbox mount)
+    - `public/_formats.js` (Markdown ```` ```mermaid ```` static SVG rendering + fallback)
+    - `public/_app.js` (on-demand HTML Mermaid sandbox injection in `showVersion` and `exportPage`)
+    - `public/agent-docs/SKILL.md` (offline Mermaid guidance & supported subset)
+    - `tests/security.test.mjs` (new — 5 CSP & red-team `postMessage` tests)
+    - `tests/authoring.test.mjs` (expanded — 7 authoring & zero-false-positive tests)
+    - `tests/mermaid.test.mjs` (new — 6 Mermaid flowchart/sequence/XSS/fallback/HTML VM tests)
+    - `.go/MEMORY.md` (deferred performance profiling backlog item with trigger threshold)
+  - `agent-docs-landing`:
+    - `seo.mjs` (`<meta name="keywords">`, `SoftwareApplication` + `FAQPage` JSON-LD)
+    - `locales/{en,zh-CN,zh-TW,ja,ko}.json` (5-language home `title`/`description`/`keywords`)
+    - `content/{en,zh-CN,zh-TW,ja,ko}.json` (5-language × 7 sub-pages `title`/`description`/`keywords`)
+    - `check.mjs` (assertions for `keywords`, `SoftwareApplication`, `FAQPage`)
+    - `public/**` (40 rebuilt canonical pages)
+- **Key Facts & Pointers**:
+  - `agent-docs`: `npm test` (`node scripts/template-csp.mjs --check && node --test tests/*.test.mjs`) → **61/61 pass across 8 suites, 0 fail**.
+  - Real-world sanity check: `cli/agent-docs.mjs check` against `agent-docs-data/docs/*/v*.html` returned `warnings: []` on all modern adaptive docs (`v6..v9`, `mt5-ai-trading-diagnosis`) with zero false positives.
+  - `agent-docs-landing`: `node build.mjs && node check.mjs` → **Verified 40 canonical pages in 5 languages** (exit 0, zero `noindex`).
+  - `scripts/dev-server.mjs:108` already matches `/^\/_[a-z-]+\.(?:js|css)$/` so `/_mermaid.js` serves automatically in local dev.
+- **Rejected Options**:
+  - `beautiful-mermaid@1.1.3` — pulls in `elkjs@^0.11.0`, violating zero/minimal dependency budget.
+  - Putting CSP only in `themedPage()` — misses `original` HTML documents.
+  - Parsing untrusted HTML on host origin for Mermaid — violates host security boundary.
+- **Dead Ends**: none
+- **Rulings & Open Loops**:
+  - Subagents executed on `Model: "flash"` (closest `invoke_subagent` tier mapping to Gemini Helium High).
+  - Uncommitted working trees in both `agent-docs` and `agent-docs-landing` awaiting `/go-review` and `/go-archive`.
+
+## Tasks
+- [x] **T1** (`parallel-group: A`): Live preview & print sandbox CSP + red-team security tests
+  - **Verify**: `npm test` (61/61 passed, including 5 tests in `tests/security.test.mjs`)
+- [x] **T2** (`parallel-group: A`): Enhance `lib/authoring.mjs` advisory checks + tests
+  - **Verify**: `npm test` (7/7 authoring tests + all templates 0 warnings + real `agent-docs-data` docs verified)
+- [x] **T5** (`parallel-group: A`): Record deferred performance profiling backlog item
+  - **Verify**: Verified `.go/MEMORY.md` diff
+- [x] **T4** (`parallel-group: A`): Upgrade 5-language SEO on `agent-docs-landing`
+  - **Verify**: `node build.mjs && node check.mjs` (40 canonical pages verified)
+- [x] **T3** (`depends: T1`): Zero-dependency offline Mermaid renderer + `SKILL.md` update + tests
+  - **Verify**: `npm test` (61/61 passed, including 6 tests in `tests/mermaid.test.mjs`)

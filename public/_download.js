@@ -1,3 +1,5 @@
+import { applyPreviewPolicy, injectHead } from "./_palette.js";
+
 export function downloadHtml(page, name) {
   const link = document.createElement("a");
   const url = URL.createObjectURL(new Blob([page], { type: "text/html;charset=utf-8" }));
@@ -57,7 +59,6 @@ export function printPdf(page, notify) {
       }, { once: true });
     })();
   </script><style>@media print { html { print-color-adjust: exact; -webkit-print-color-adjust: exact } }</style>`;
-  const doctype = page.match(/^\s*<!doctype\s+html[^>]*>/i)?.[0] || "";
-  sheet.srcdoc = doctype + bootstrap + page.slice(doctype.length);
+  sheet.srcdoc = applyPreviewPolicy(injectHead(page, bootstrap));
   document.body.append(sheet);
 }

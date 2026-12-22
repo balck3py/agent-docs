@@ -2,6 +2,7 @@ import { pageScroller } from "./_scroll.js";
 import { themeFrame } from "./_theme.js";
 import { isAdaptive, themedPage } from "./_palette.js";
 import { preview } from "./_formats.js";
+import { injectMermaidHtml } from "./_mermaid.js";
 import { sharing } from "./_links.js";
 import { connectData } from "./_data.js";
 import { downloadHtml, printPdf } from "./_download.js";
@@ -162,7 +163,8 @@ async function initViewer() {
     }
     renderHistory();
     // Never parse document HTML on the host origin.
-    const page = applyTheme(preview(html, meta.format), html, meta.format);
+    let page = applyTheme(preview(html, meta.format), html, meta.format);
+    if (meta.format === "html") page = injectMermaidHtml(page, html);
     el("stage").dataset.mode = frame.dataset.mode;
     display(page, meta, version);
     resetData();
@@ -228,7 +230,8 @@ async function initViewer() {
   });
 
   function exportPage(target) {
-    const page = preview(html, meta.format);
+    let page = preview(html, meta.format);
+    if (meta.format === "html") page = injectMermaidHtml(page, html);
     return isAdaptive(html, meta.format) ? themedPage(page, target) : page;
   }
 

@@ -1,4 +1,4 @@
-import { injectHead } from "./_palette.js";
+import { applyPreviewPolicy, injectHead } from "./_palette.js";
 import { readingProgress } from "./_reading.js";
 
 // Runs inside the opaque preview sandbox. Keep its viewport the size of the
@@ -32,7 +32,7 @@ function trackDocument(id) {
     addEventListener("load", measure, true);
     addEventListener("message", event => {
       const data = event.data;
-      if (event.source !== parent || data?.type !== "reader:scroll" || data.id !== id) return;
+      if (event.source !== parent || data?.type !== "reader:scroll" || data.id !== id || !Number.isFinite(data.top)) return;
       // scrollIntoView can also animate the parent. Let the document finish first.
       if (jumpTimer || Math.abs(window.scrollY - applied) >= 1) return;
       if (Math.abs(data.top - window.scrollY) < 1) return;
@@ -84,6 +84,6 @@ export function pageScroller(frame, toolbar) {
     stage.style.removeProperty("--document-height");
     // Only instrument the transient preview. Keep the original snapshot intact.
     const hook = `<script>(${trackDocument})(${id})</script>`;
-    frame.srcdoc = injectHead(page, hook);
+    frame.srcdoc = applyPreviewPolicy(injectHead(page, hook));
   };
 }

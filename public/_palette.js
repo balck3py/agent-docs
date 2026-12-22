@@ -80,8 +80,18 @@ function standaloneTheme() {
 }
 
 export function injectHead(page, markup) {
-  const doctype = page.match(/^\s*<!doctype\s+html[^>]*>/i)?.[0] || "";
-  return doctype + markup + page.slice(doctype.length);
+  const clean = page.replace(/^(?:\s*\uFEFF)+/, "");
+  const doctype = clean.match(/^\s*<!doctype\s+html[^>]*>/i)?.[0] || "";
+  return doctype + markup + clean.slice(doctype.length);
+}
+
+// Meta CSP blocks silent background exfiltration (fetch/XHR/sendBeacon/img/font/form/media/iframe/worker);
+// browser meta CSP cannot block top-less iframe self-navigation (window.location / meta refresh).
+export const previewPolicy =
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'";
+
+export function applyPreviewPolicy(page) {
+  return injectHead(page, `<meta http-equiv="Content-Security-Policy" content="${previewPolicy}">`);
 }
 
 export function themedPage(page, target, theme = "light") {

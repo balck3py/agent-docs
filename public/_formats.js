@@ -1,3 +1,5 @@
+import { renderMermaidSvg } from "./_mermaid.js";
+
 const escape = s => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 function inline(line) {
@@ -9,16 +11,30 @@ function inline(line) {
 // Deliberately small Markdown subset. Raw HTML stays literal.
 export function markdown(source) {
   const out = [];
-  let fence = false, list = null;
+  let fence = false, mermaidLines = null, list = null;
+  function flushMermaid() {
+    const code = mermaidLines.join("\n");
+    const svg = renderMermaidSvg(code);
+    out.push(svg
+      ? '<figure class="mermaid-diagram">' + svg + "</figure>"
+      : "<pre><code>" + escape(code) + "</code></pre>");
+    mermaidLines = null;
+  }
   for (const line of source.split(/\r?\n/)) {
+    const inFence = fence || mermaidLines !== null;
     const bullet = /^(?:([-*])|\d+\.)\s+(.+)$/.exec(line);
-    const kind = !fence && bullet ? (bullet[1] ? "ul" : "ol") : null;
+    const kind = !inFence && bullet ? (bullet[1] ? "ul" : "ol") : null;
     if (list !== kind) {
       if (list) out.push("</" + list + ">");
       list = kind;
       if (list) out.push("<" + list + ">");
     }
-    if (line.startsWith("```")) {
+    if (!inFence && /^```mermaid\s*$/i.test(line)) {
+      mermaidLines = [];
+    } else if (mermaidLines !== null) {
+      if (line.startsWith("```")) flushMermaid();
+      else mermaidLines.push(line);
+    } else if (line.startsWith("```")) {
       out.push(fence ? "</code></pre>" : "<pre><code>");
       fence = !fence;
     } else if (fence) out.push(escape(line) + "\n");
@@ -31,6 +47,8 @@ export function markdown(source) {
       out.push("<" + tag + ">" + inline(line.slice(heading?.[0].length || 0)) + "</" + tag + ">");
     }
   }
+  if (mermaidLines !== null) flushMermaid();
+  if (fence) out.push("</code></pre>");
   if (list) out.push("</" + list + ">");
   return out.join("");
 }
@@ -55,6 +73,8 @@ export function preview(raw, format) {
   code{font: .9em/1.6 ui-monospace,monospace;background:var(--ad-surface-hover,#f0efec);border-radius:5px;padding:.1em .3em}
   pre{overflow:auto;border:1px solid var(--ad-border,#e5e3df);background:var(--ad-surface,#fff);border-radius:10px;padding:16px}
   pre code{padding:0;background:none}
-  @media print{body{padding:0;font-size:11pt}pre{white-space:pre-wrap}h1,h2,h3{break-after:avoid}}
+  .mermaid-diagram{margin:1.25em 0;text-align:center;overflow-x:auto}
+  .mermaid-diagram svg{display:block;max-width:100%;height:auto;margin:0 auto}
+  @media print{body{padding:0;font-size:11pt}pre{white-space:pre-wrap}h1,h2,h3{break-after:avoid}.mermaid-diagram{break-inside:avoid}}
   </style>${body}`;
 }

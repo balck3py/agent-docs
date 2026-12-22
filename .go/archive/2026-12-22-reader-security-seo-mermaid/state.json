@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "topic": "reader-security-seo-mermaid",
+  "size": "M",
+  "phase": "archived",
+  "reviewStatus": "passed",
+  "project": "agent-docs, agent-docs-landing",
+  "supersedes": null,
+  "tasks": {
+    "done": 5,
+    "total": 5
+  },
+  "lastAgent": "antigravity",
+  "createdAt": "2026-12-22T07:14:00.000Z",
+  "updatedAt": "2026-12-22T09:30:13.116Z",
+  "archivedAt": "2026-12-22T09:30:13.116Z",
+  "archivePath": ".go/archive/2026-12-22-reader-security-seo-mermaid/SUMMARY.md"
+}
